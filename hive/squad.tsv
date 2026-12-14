@@ -1,0 +1,5 @@
+# seat	model	paid|free	timeout_s	max_lines	command
+# At most 3 seats and 1 paid seat. Check with: hive.py squad "test" --dry-run
+grok	opencode-go/grok-4.7	paid	180	30	opencode run --archived --agent plan -m {model} {prompt}
+kimi	nvidia/moonshotai/kimi-k3.1-pro	free	180	30	opencode run --archived --agent plan -m {model} {prompt}
+nemotron	nvidia/nvidia/nemotron-3-ultra-550b-a55b	free	180	30	opencode run --archived --agent plan -m {model} {prompt}

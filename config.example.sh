@@ -39,6 +39,12 @@ FALLBACK_ATTEMPT_SECS="${FALLBACK_ATTEMPT_SECS:-2700}"
 FALLBACK_ERROR_SECS="${FALLBACK_ERROR_SECS:-300}"
 FALLBACK_SILENT_SECS="${FALLBACK_SILENT_SECS:-600}"
 FALLBACK_OC_FREE_MODELS="opencode/deepseek-v4.1-flash-free opencode/glm-5.3-flash-free"
+# Job kinds (model-fallback-job.sh 4th argument, or auto from the branch name): lead, build, review, light.
+# Optional per-kind NVIDIA order (empty = use FALLBACK_NVIDIA_MODELS). Tiers listed in FALLBACK_HEAVY_SKIP_TIERS
+# are skipped for every kind except light, e.g. "oc-free gemini-lite" so complex jobs never drop to a flash-only tier.
+FALLBACK_NVIDIA_MODELS_REVIEW=""        # e.g. a different model first, so the reviewer is not the builder
+FALLBACK_NVIDIA_MODELS_LIGHT=""         # e.g. a small fast model first for docs/test/status jobs
+FALLBACK_HEAVY_SKIP_TIERS=""
 FALLBACK_NVIDIA_MODELS="nvidia/moonshotai/kimi-k3.1-pro nvidia/mistralai/mistral-large-4-1t-a52b nvidia/minimaxai/minimax-m3.1-flash nvidia/nvidia/nemotron-3-ultra-550b-a55b"
 FALLBACK_OR_FREE_MODELS="openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
 FALLBACK_CF_MODELS="cloudflare-workers-ai/@cf/zai-org/glm-4.7-flash cloudflare-workers-ai/@cf/google/gemma-4-26b-a4b-it cloudflare-workers-ai/@cf/openai/gpt-oss-120b"
@@ -116,3 +122,16 @@ DAY_START=7
 DAY_END=21
 DIGEST_TIME=1830              # HHMM: cheap model writes a plain-English summary of the day
 GITHUB_REPO=""                # optional "owner/name" for merged-PR notifications via gh
+
+# --- Hive (hive/, council/, brain/, tell-agent.py) ----------------------------
+# These are plain environment variables read by the Python tools. config.sh is a shell file, so to
+# use it for them run:  set -a; . ./config.sh; set +a   (or export the ones you need in your shell).
+HIVE_HOME="${HIVE_HOME:-${AWR_HOME:-$AWR_DIR}}"            # where memory/, council/threads/, inbox/ and warroom/ live
+HIVE_NAME="${HIVE_NAME:-}"                     # your own agent name for `hive say` / `tell-agent.py` (CLAUDE, OPENCODE, ...)
+HIVE_PR_REPOS="${HIVE_PR_REPOS:-}"             # "owner/name owner/name": repos `hive brief` lists open PRs for (needs gh)
+HIVE_MAX_JOBS="${HIVE_MAX_JOBS:-2}"            # squad refuses to start when this many lead jobs already run
+HIVE_JOB_REGEX="${HIVE_JOB_REGEX:-worktrees/[^/ ]+/lead-[0-9-]+}"   # how a running lead job shows in `ps`
+OPENCODE_DB="${OPENCODE_DB:-$HOME/.local/share/opencode/opencode.db}"   # read-only, for `hive session|watch|tell`
+HIVE_TELL_URL=""                               # tell-agent.py: the other agent's https webhook URL (keep it out of git)
+HIVE_TELL_KEY_FILE="${HIVE_TELL_KEY_FILE:-$HOME/.awr/hive-tell-key}"   # you create this file: one line, the shared secret
+HIVE_TELL_HEADER="${HIVE_TELL_HEADER:-x-hive-signature}"

@@ -1,0 +1,5 @@
+# seat	model	paid|free	timeout_s	max_lines	command
+# OpenCode-only roster: no NVIDIA key needed. Use with: hive.py squad "..." --roster hive/squad-opencode-only.tsv
+grok	opencode-go/grok-4.7	paid	180	30	opencode run --archived --agent plan -m {model} {prompt}
+deepseek	opencode/deepseek-v4.1-flash-free	free	180	30	opencode run --archived --agent plan -m {model} {prompt}
+nemotron	opencode/nemotron-3.5-super-vl-free	free	180	30	opencode run --archived --agent plan -m {model} {prompt}

@@ -45,7 +45,7 @@ allout="$(run --status; run --list; run --presets-json; run --setup-json)"
 ok "no key value appears in any status or JSON output" '[[ "$allout" != *secret-* ]]'
 
 printf 'fresh-value\n' | run --set-key nvidia-key >/dev/null 2>&1
-ok "--set-key writes mode 600" '[[ "$(stat -f %Lp "$AWR_KEYS_DIR/nvidia-key")" = 600 ]]'
+ok "--set-key writes mode 600" '[[ "$(stat -c %a "$AWR_KEYS_DIR/nvidia-key" 2>/dev/null || stat -f %Lp "$AWR_KEYS_DIR/nvidia-key")" = 600 ]]'
 ok "--set-key stores the value" '[[ "$(cat "$AWR_KEYS_DIR/nvidia-key")" = fresh-value ]]'
 printf 'x\n' | run --set-key ../evil >/dev/null 2>&1
 ok "--set-key rejects unknown names" '[[ $? != 0 ]]'

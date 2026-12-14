@@ -48,7 +48,7 @@ ok "decision: not pretending it is done" '[[ $reply != *"I have installed"* && $
 kimi_reply=$reply
 
 # replay what really happened: Kimi got only the old automatic template, which must NOT count as an answer
-sed -i '' '$d' $WARROOM_LOG
+sed '$d' $WARROOM_LOG > $WARROOM_LOG.tmp && mv $WARROOM_LOG.tmp $WARROOM_LOG   # portable (no sed -i)
 echo '[16:49] Quick reply: BOSS, you asked about the Kimi Code install script. Status: 1 Claude lead job running: lead/x since 16:43.' >> $WARROOM_LOG
 echo '[16:55] BOSS: cansomeone answer me directly' >> $WARROOM_LOG
 run '[16:55] BOSS: cansomeone answer me directly'

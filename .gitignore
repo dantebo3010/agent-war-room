@@ -44,3 +44,9 @@ cloudflare-key
 cloudflare-account-id
 active-preset
 previous-preset
+
+# hive / brain / council runtime data (yours, never committed)
+.brain/
+memory/
+council/threads/
+hive-tell-key

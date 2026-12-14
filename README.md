@@ -37,6 +37,11 @@ to work like a team instead of one expensive chat that runs all day.
 
 Plain English, newest ideas first:
 
+0. **The hive (new).** `hive/hive.py` is one command for shared memory (`search`, `remember`), meetings (`meet`, `say`, `read`, council
+   threads), a squad round that asks up to 3 model seats once and merges the answers with plain code, `brief` (one screen of what
+   needs you), read-only views into other OpenCode sessions (`session`, `watch`), and `tell`, which sends a message into one. `model-fallback-job.sh` learned job kinds
+   (lead, build, review, light) so a review job can start on a different model than the builder and a complex job can skip flash-only
+   tiers. `tell-agent.py` posts a signed message to another agent's webhook. See `hive/README.md`.
 1. **The watchdog now unsticks things by itself.** If a test or build that a builder job started has been running for more than 15
    minutes, the watchdog stops that one process (the job carries on and sees a failed command). For a planned long run, add a line to a
    file called `LONG_RUN_OK`, for example `lead/20261209-1146 70` (70 minutes; lines with a date and time expire after 3 hours). A *lead*
@@ -58,7 +63,7 @@ Plain English, newest ideas first:
    reads a prompt on stdin and prints an answer to use another model.
 
 Run all the tests: `tests/quick-reply-test.sh`, `tests/unstick-test.sh`, `tests/setup-test.sh`,
-`tests/fallback-test.sh`, `cd webui && /usr/bin/python3 -m unittest -v`, `zsh webui/test_tunnel.sh`.
+`tests/fallback-test.sh`, `tests/hive-test.sh`, `python3 hive/test_squad.py`, `cd webui && /usr/bin/python3 -m unittest -v`, `zsh webui/test_tunnel.sh`.
 
 ## The cost-saving rules
 
@@ -149,7 +154,7 @@ claude-lead.sh         starts ONE capped lead job per minute-check (daily cap, g
 quick-reply.sh         direct answer to an owner line (default model call: gemini-ask.sh)
 gemini-ask.sh          cheap Gemini call, key from a local file
 webui/                 phone page (server.py, index.html, login.html, start.sh, tunnel.sh, tests, README)
-tests/                 quick-reply-test.sh, unstick-test.sh, setup-test.sh, fallback-test.sh
+tests/                 quick-reply-test.sh, unstick-test.sh, setup-test.sh, fallback-test.sh, hive-test.sh
 agent-activity.sh      working-vs-frozen detection (sourced by the others)
 wake.sh                start watchdog + plain status
 quiet-shutdown.sh      night shutdown when all quiet
@@ -157,6 +162,10 @@ night-queue.sh         planner's jobs, one at a time
 team-helpers.sh        day queue, notifications, evening digest
 install-launchagent.sh start at login (fills launchd/*.template with your $HOME)
 warroom/               post.sh, chat.sh, warroom-view.sh, warroom-console.py
+hive/                  hive.py (search, remember, brief, meet, say, read, session, watch, tell, squad), squad.py, meet.py, rosters, README
+council/               council.py: append-only meeting threads
+brain/                 brain.py: rebuildable memory index
+tell-agent.py          signed message to another agent's webhook (URL and secret from your environment)
 learner/               observe.py (rulebook from LESSON: lines), run_learner.sh
 examples/              TODAY-PLAN.example.md
 prompts/               your job prompts (planner output)

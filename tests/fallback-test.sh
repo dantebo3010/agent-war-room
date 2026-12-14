@@ -51,6 +51,23 @@ export FALLBACK_TIERS=""
 "$AWR/model-fallback-job.sh" test/three "$T/prompt.md" HEAD >/dev/null 2>&1
 ok "an empty tier list means no attempt" '[[ $? != 0 ]]'
 
+# Job kinds: a heavy job skips the tiers in FALLBACK_HEAVY_SKIP_TIERS, a light job does not.
+printf 'g-key\n' > "$AWR_KEYS_DIR/gemini-key"; : > "$AWR_HOME/trace"
+export FALLBACK_TIERS="gemini-lite" FALLBACK_HEAVY_SKIP_TIERS="gemini-lite"
+"$AWR/model-fallback-job.sh" feat/heavy "$T/prompt.md" HEAD >/dev/null 2>&1
+ok "a build job skips a heavy-skipped tier" '[[ $? != 0 && ! -s "$AWR_HOME/trace" ]]'
+out="$("$AWR/model-fallback-job.sh" docs/light "$T/prompt.md" HEAD 2>&1)"
+ok "a docs/ (light) job still uses that tier" '[[ "$out" == *gemini-lite* && "$(cat "$AWR_HOME/trace")" == *gemini-ran* ]]'
+"$AWR/model-fallback-job.sh" feat/x "$T/prompt.md" HEAD bogus >/dev/null 2>&1
+ok "an unknown job kind is refused" '[[ $? != 0 ]]'
+unset FALLBACK_HEAVY_SKIP_TIERS
+
+# NVIDIA order per kind: a review job takes FALLBACK_NVIDIA_MODELS_REVIEW.
+printf 'n-key\n' > "$AWR_KEYS_DIR/nvidia-key"; : > "$AWR_HOME/trace"
+export FALLBACK_TIERS="nvidia" FALLBACK_NVIDIA_MODELS="nvidia/a/build" FALLBACK_NVIDIA_MODELS_REVIEW="nvidia/b/review"
+"$AWR/model-fallback-job.sh" feat/code-review "$T/prompt.md" HEAD >/dev/null 2>&1
+ok "a review job uses the review model order" '[[ "$(cat "$AWR_HOME/trace")" == *nvidia/b/review* && "$(cat "$AWR_HOME/trace")" != *nvidia/a/build* ]]'
+
 echo
 echo "fallback-test: $pass passed, $fail failed"
 [[ "$fail" = 0 ]]

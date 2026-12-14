@@ -70,6 +70,8 @@ lead_claude_p_running() {
   return 1
 }
 if lead_claude_p_running; then exit 0; fi
+# A `hive squad` round started outside a lead job holds a slot file (its pid) while it runs.
+if [[ -s $ST/squad-slot ]] && kill -0 $(<$ST/squad-slot) 2>/dev/null; then say "a hive squad round is running, waiting"; exit 0; fi
 
 # --- start ONE capped builder lead job ---
 [[ -f $PROMPT ]] || { once_per noprompt 3600 && say "no lead prompt file at $PROMPT (see prompts/lead-job.example.md), not starting"; exit 0; }

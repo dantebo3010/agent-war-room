@@ -3,13 +3,26 @@
 # until a model finishes the job (or leaves git changes). Keys live in
 # AWR_KEYS_DIR (default ~/.awr) and are never printed. Every attempt has a time
 # cap; a quota loop or a silent attempt with no file changes is stopped.
-# Usage: ./model-fallback-job.sh <branch-name> <prompt-file> [base, default origin/main]
+# Usage: ./model-fallback-job.sh <branch-name> <prompt-file> [base, default origin/main] [auto|lead|build|review|light]
+# Job kind (4th argument, default auto = from the branch name: lead/* lead, *review* review,
+# docs/ doc/ test/ status/ triage/ light, anything else build). The kind picks the NVIDIA model
+# order (FALLBACK_NVIDIA_MODELS_REVIEW / _LIGHT, if set) and, for every kind except light, skips
+# the tiers in FALLBACK_HEAVY_SKIP_TIERS so a complex job never drops to a flash-only tier.
 set -uo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
-BRANCH="${1:-}"; PROMPT="${2:-}"; BASE="${3:-origin/main}"
-case "$BRANCH" in ""|-h|--help) sed -n '2,6p' "$0"; exit 0 ;; esac
+BRANCH="${1:-}"; PROMPT="${2:-}"; BASE="${3:-origin/main}"; JOB_KIND="${4:-auto}"
+case "$BRANCH" in ""|-h|--help) sed -n '2,12p' "$0"; exit 0 ;; esac
 [ -f "$PROMPT" ] || { echo "no prompt file: $PROMPT" >&2; exit 1; }
+if [ "$JOB_KIND" = "auto" ]; then
+  case "$BRANCH" in
+    lead/*) JOB_KIND=lead ;;
+    *review*) JOB_KIND=review ;;
+    docs/*|doc/*|test/*|status/*|triage/*) JOB_KIND=light ;;
+    *) JOB_KIND=build ;;
+  esac
+fi
+case "$JOB_KIND" in lead|build|review|light) ;; *) echo "unknown job kind: $JOB_KIND" >&2; exit 1 ;; esac
 [ -n "${AWR_REPO:-}" ] && [ -d "$AWR_REPO" ] || { echo "set AWR_REPO to the git repo builders work in" >&2; exit 1; }
 
 KEYS="${AWR_KEYS_DIR:-$HOME/.awr}"
@@ -29,7 +42,11 @@ tier_models() {
   local var=""
   case "$1" in
     oc-free) var=FALLBACK_OC_FREE_MODELS ;;
-    nvidia) var=FALLBACK_NVIDIA_MODELS ;;
+    nvidia) var=FALLBACK_NVIDIA_MODELS
+            case "$JOB_KIND" in
+              review) [ -n "${FALLBACK_NVIDIA_MODELS_REVIEW:-}" ] && var=FALLBACK_NVIDIA_MODELS_REVIEW ;;
+              light) [ -n "${FALLBACK_NVIDIA_MODELS_LIGHT:-}" ] && var=FALLBACK_NVIDIA_MODELS_LIGHT ;;
+            esac ;;
     or-free) var=FALLBACK_OR_FREE_MODELS ;;
     cloudflare) var=FALLBACK_CF_MODELS ;;
     gemini-lite) var=FALLBACK_GEMINI_MODELS ;;
@@ -129,10 +146,14 @@ PROMPT_ALL="$AWR_HOME/logs/fallback-prompt-$safe.md"
   cat "$PROMPT"
 } > "$PROMPT_ALL"
 
-say "job $BRANCH: tiers [${FALLBACK_TIERS:-}]"
+say "job $BRANCH ($JOB_KIND): tiers [${FALLBACK_TIERS:-}]"
 TRIED=0
 for tier in ${FALLBACK_TIERS:-}; do
   [ -n "$tier" ] || continue
+  if [ "$JOB_KIND" != light ] && [[ " ${FALLBACK_HEAVY_SKIP_TIERS:-} " == *" $tier "* ]]; then
+    say "$tier: skipped (not used for $JOB_KIND jobs)"
+    continue
+  fi
   if ! tier_ready "$tier"; then
     say "$tier: skipped (missing key or tool)"
     continue
@@ -159,7 +180,7 @@ for tier in ${FALLBACK_TIERS:-}; do
       if [ "$err_secs" -ge "$ERROR_MAX" ] && ! changed_since "$base_head" "$base_stat"; then
         kill_tree "$pid"; reason="quota loop with no changes"; break
       fi
-      mtime="$(stat -f %m "$out" 2>/dev/null || echo "$now")"
+      mtime="$(stat -c %Y "$out" 2>/dev/null || stat -f %m "$out" 2>/dev/null || echo "$now")"   # GNU, then BSD/macOS
       if [ $((now - mtime)) -ge "$SILENT_MAX" ] && ! changed_since "$base_head" "$base_stat"; then
         kill_tree "$pid"; reason="silent with no changes"; break
       fi
