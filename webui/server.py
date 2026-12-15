@@ -472,6 +472,34 @@ def lead_max():
         return 12
 
 
+def owner_requests():
+    """Active durable owner requests, without exposing raw message history."""
+    qdir = os.path.join(ST, "owner-queue")
+    try:
+        names = os.listdir(qdir)
+    except OSError:
+        return {"available": False, "error": False, "items": [], "hidden_older": 0}
+    items, bad = [], False
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(qdir, name), errors="replace") as f:
+                item = json.load(f)
+            if not isinstance(item, dict) or item.get("status") not in ("pending", "in_progress"):
+                continue
+            if not isinstance(item.get("id"), str) or not isinstance(item.get("task"), str):
+                raise ValueError("missing request fields")
+            attempts = int(item.get("attempts", 0))
+            job = item.get("job") if isinstance(item.get("job"), str) else ""
+            items.append({"id": item["id"], "task": cut(" ".join(item["task"].split()), 500),
+                          "status": item["status"], "job": cut(job, 160), "attempts": max(0, attempts)})
+        except (OSError, ValueError, TypeError):
+            bad = True
+    items.sort(key=lambda x: x["id"], reverse=True)
+    return {"available": True, "error": bad, "items": items[:5], "hidden_older": max(0, len(items) - 5)}
+
+
 def build_overview():
     now = now_dt()
     starts = lead_starts()
@@ -495,7 +523,7 @@ def build_overview():
                           claude_line, last_merge, age, time.time())
     tail300 = lines[-300:]
     needs = find_needs(tail300, count_lines(WARROOM) - len(tail300) + 1)
-    return {"as_of": now.strftime("%H:%M:%S"), "status": status, "needs": needs}
+    return {"as_of": now.strftime("%H:%M:%S"), "status": status, "needs": needs, "requests": owner_requests()}
 
 
 # ---------- control ----------
@@ -657,7 +685,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy",
                          "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                         "connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                         "connect-src 'self'; img-src 'self' data:; manifest-src 'self'; "
+                         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         for k, v in (headers or []):
             self.send_header(k, v)
         self.end_headers()

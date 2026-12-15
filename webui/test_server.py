@@ -336,6 +336,8 @@ class TestWithLogin(Base):
         self.assertEqual(code, 200)
         self.assertEqual(hd["Content-Type"], "application/manifest+json")
         self.assertEqual(hd["Cache-Control"], "public, max-age=3600")
+        self.assertIn("img-src 'self' data:", hd["Content-Security-Policy"])
+        self.assertIn("manifest-src 'self'", hd["Content-Security-Policy"])
         for n in ("/icon-180.png", "/icon-512.png"):
             code, body, hd = call(self.port, "GET", n)
             self.assertEqual((code, hd["Content-Type"], hd["Cache-Control"], body[:4]),
@@ -405,6 +407,8 @@ class TestWithLogin(Base):
         self.assertEqual(st["jobs"][0]["idle_mins"], 2)
         self.assertEqual(set(st["pause"]), {"night", "lead_off", "usage_limit_until", "agy_off", "disk_low", "cap_reached"})
         self.assertEqual(set(d["needs"]), {"items", "hidden_older", "note"})
+        self.assertEqual(set(d["requests"]), {"available", "error", "items", "hidden_older"})
+        self.assertFalse(d["requests"]["available"])
         self.assertRegex(d["as_of"], r"^\d\d:\d\d:\d\d$")
         d = js(call(self.port, "GET", "/api/progress?n=3", cookie=cookie)[1])
         self.assertLessEqual(len(d["items"]), 3)
@@ -666,6 +670,7 @@ class TestUnitWithFiles(unittest.TestCase):
 
     def setUp(self):
         self.st = os.path.join(UNIT, ".watchdog-state")
+        shutil.rmtree(os.path.join(self.st, "owner-queue"), ignore_errors=True)
         for n in ("lead-starts.log", "lead-pause-until", "boss-priority"):
             try:
                 os.remove(os.path.join(self.st, n))
@@ -780,6 +785,36 @@ class TestUnitWithFiles(unittest.TestCase):
         write(U_LOG, "[10:00] CLAUDE: hi\n[10:01] CLAUDE: BOSS, approve the merge?\n")
         n = server.build_overview()["needs"]
         self.assertEqual([i["id"] for i in n["items"]], ["2"])
+
+    def test_owner_requests_active_only(self):
+        self.assertFalse(server.owner_requests()["available"])
+        q = os.path.join(self.st, "owner-queue")
+        os.makedirs(q)
+        rows = [
+            {"id": "20261211-1", "task": "  Improve   the phone UI ", "status": "pending", "attempts": 0,
+             "raw": "private context must not be returned"},
+            {"id": "20261211-2", "task": "Check CI", "status": "in_progress", "attempts": 2, "job": "lead/ci"},
+            {"id": "20261211-3", "task": "Already finished", "status": "done", "attempts": 1},
+        ]
+        for row in rows:
+            write(os.path.join(q, row["id"] + ".json"), json.dumps(row))
+        r = server.owner_requests()
+        self.assertTrue(r["available"])
+        self.assertFalse(r["error"])
+        self.assertEqual([x["id"] for x in r["items"]], ["20261211-2", "20261211-1"])
+        self.assertEqual(r["items"][0]["job"], "lead/ci")
+        self.assertEqual(r["items"][1]["task"], "Improve the phone UI")
+        self.assertNotIn("private context", json.dumps(r))
+        self.assertEqual(server.build_overview()["requests"], r)
+
+    def test_owner_requests_reports_damaged_files(self):
+        q = os.path.join(self.st, "owner-queue")
+        os.makedirs(q)
+        write(os.path.join(q, "broken.json"), "not json")
+        r = server.owner_requests()
+        self.assertTrue(r["available"])
+        self.assertTrue(r["error"])
+        self.assertEqual(r["items"], [])
 
     def test_control_pause_resume(self):
         off = os.path.join(UNIT, "LEAD_OFF")

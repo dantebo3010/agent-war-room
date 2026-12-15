@@ -249,6 +249,14 @@ button.pri{background:var(--amber);border-color:var(--amber);color:var(--on-ambe
 #needs .btns .yes{background:var(--amber);border-color:var(--amber);color:var(--on-amber)}
 #needs .btns .no{background:transparent;border-color:transparent;text-decoration:underline;text-underline-offset:3px;color:var(--reg-ink)}
 #needs .mute{margin-top:8px}
+/* your requests: durable owner asks, state is a word first */
+#requests{border-top:2px solid var(--reg-ink);padding-top:12px}
+#requests .item{border-top:1px solid var(--reg-rule);padding:12px 0}
+#requests .item:first-of-type{border-top:0}
+.reqhead{display:flex;gap:10px;align-items:center;justify-content:space-between}
+#requests .txt{font:17px/1.5 var(--serif);color:var(--reg-ink);margin-top:4px}
+.reqmeta{margin-top:6px;font:17px/1.45 var(--sans);color:var(--soft)}
+#chatstate{font:17px/1.45 var(--sans);margin-bottom:6px}
 /* team, voice, controls */
 .team-btn{background:transparent;border:0;border-top:1px solid var(--reg-rule);border-radius:0;padding:12px 2px;margin:0}
 .team-btn.on{border-left:3px solid var(--green);box-shadow:none}
@@ -306,9 +314,10 @@ button.pri{background:var(--amber);border-color:var(--amber);color:var(--on-ambe
   .footnote{display:none}
 }
 @media(min-width:1220px){
-  #v-now.on{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:0 40px;align-content:start;grid-template-areas:"card card" "strip strip" "needs team" "needs voice" "needs controls" "needs hint"}
+  #v-now.on{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:0 40px;align-content:start;grid-template-areas:"card card" "strip strip" "requests requests" "needs team" "needs voice" "needs controls" "needs hint"}
   #card{grid-area:card}
   #strip{grid-area:strip}
+  #requests{grid-area:requests}
   #needs{grid-area:needs}
   #teamcard{grid-area:team}
   #voicecard{grid-area:voice}
@@ -362,6 +371,7 @@ button.pri{background:var(--amber);border-color:var(--amber);color:var(--on-ambe
     <div id="upd" class="mute"></div>
   </div>
   <nav id="strip" class="strip" aria-label="Worth a look, pinned" hidden></nav>
+  <div id="requests" class="card"></div>
   <div id="needs" class="card"></div>
   <div class="card" id="teamcard">
     <h2>Team</h2>
@@ -395,6 +405,7 @@ button.pri{background:var(--amber);border-color:var(--amber);color:var(--on-ambe
 <section id="v-chat" class="view" role="tabpanel" aria-labelledby="t-chat">
   <div id="wrap"><div id="log"></div><button id="jump" hidden>Jump to latest</button></div>
   <div id="send">
+    <div id="chatstate" class="bad" role="status" hidden></div>
     <div id="row"><textarea id="txt" rows="1" placeholder="Write to the war room" aria-label="Message"></textarea><button id="go">Send</button></div>
     <div id="note"></div>
   </div>
@@ -612,6 +623,29 @@ function renderCard(){
   $('b-pause').textContent=(s.pause&&s.pause.lead_off)?'Resume lead jobs':'Pause lead jobs';
   renderTally();renderStrip();
 }
+function renderRequests(){
+  var box=$('requests');box.replaceChildren();
+  box.appendChild(el('h2','','Your requests'));
+  var r=lastO&&lastO.requests;
+  if(!r){box.appendChild(el('div','mute','Checking your requests...'));return;}
+  if(r.available===false){box.appendChild(el('div','mute','Request tracking is not available in this installation.'));return;}
+  var items=r.items||[];
+  if(!items.length)box.appendChild(el('div','','No active requests.'));
+  items.forEach(function(it){
+    var d=el('div','item'),head=el('div','reqhead');
+    var state=it.status==='in_progress'?'In progress':'Queued';
+    head.appendChild(el('div','who',state));
+    head.appendChild(el('span','stamp '+(it.status==='in_progress'?'st-run':'st-wait'),it.status==='in_progress'?'Working':'Waiting'));
+    d.appendChild(head);d.appendChild(el('div','txt',it.task||''));
+    var meta=[];
+    if(it.job)meta.push(it.job);
+    if(it.attempts>0)meta.push('Attempt '+it.attempts);
+    if(meta.length)d.appendChild(el('div','mute reqmeta',meta.join(' · ')));
+    box.appendChild(d);
+  });
+  if(r.hidden_older>0)box.appendChild(el('div','mute',r.hidden_older+' older active request'+(r.hidden_older===1?' is':'s are')+' not shown.'));
+  if(r.error)box.appendChild(el('div','bad','Some request files could not be read. Check the queue on the Mac.'));
+}
 function renderNeeds(){
   var box=$('needs');box.replaceChildren();
   var n=(lastO&&lastO.needs)||{items:[]},items=n.items||[];
@@ -669,7 +703,7 @@ function replySheet(it){
 function getOverview(){
   return api('/api/overview').then(function(r){
     if(!r.ok||!r.j||!r.j.status)throw new Error('bad');
-    lastO=r.j;fails=0;renderCard();renderNeeds();
+    lastO=r.j;fails=0;renderCard();renderRequests();renderNeeds();
   }).catch(function(e){
     if(e.message==='auth')return;
     fails++;if(fails>=2)renderCard();
@@ -874,8 +908,11 @@ function getChat(){
   return api(q).then(function(r){
     if(!r.ok)throw new Error('bad');
     if(r.j.unchanged)return;
-    size=r.j.size;renderLog(r.j.lines||[]);updJump();
-  }).catch(function(){});
+    size=r.j.size;renderLog(r.j.lines||[]);updJump();$('chatstate').hidden=true;
+  }).catch(function(e){
+    if(e.message==='auth')return;
+    var s=$('chatstate');s.textContent='Connection lost - showing older messages.';s.hidden=false;
+  });
 }
 logEl.addEventListener('scroll',updJump,{passive:true});
 jump.addEventListener('click',function(){atBottom=true;logEl.scrollTop=logEl.scrollHeight;updJump();});
@@ -1028,7 +1065,7 @@ var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='Mac
 if(!standalone&&ios&&store('wr_hint')!=='1')$('hint').hidden=false;
 $('hint-x').addEventListener('click',function(){store('wr_hint','1');$('hint').hidden=true;});
 
-renderCard();renderNeeds();
+renderCard();renderRequests();renderNeeds();
 showTab(store('wr_tab')||'now');
 })();
 </script>

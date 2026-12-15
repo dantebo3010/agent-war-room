@@ -39,6 +39,9 @@ SCENARIOS = {
                       "disk_low": False, "cap_reached": False},
             "checked": {"jobs": True, "disk": True},
         },
+        "requests": {"available": True, "error": False, "hidden_older": 0,
+                     "items": [{"id": "20261211-1", "task": "Improve the phone UI", "status": "in_progress",
+                                "job": "lead/mobile", "attempts": 1}]},
         "needs": {"items": [{"id": "41", "time": "12:40", "name": "CLAUDE",
                              "text": "BOSS, may I make the repo public? Your call.",
                              "quote": "BOSS, may I make the repo public? Your call."}],
@@ -53,6 +56,7 @@ SCENARIOS = {
                       "disk_low": True, "cap_reached": True},
             "checked": {"jobs": True, "disk": True},
         },
+        "requests": {"available": True, "error": False, "items": [], "hidden_older": 0},
         "needs": {"items": [], "hidden_older": 0, "note": "n"},
     },
     "unknown": {
@@ -64,6 +68,7 @@ SCENARIOS = {
                       "disk_low": False, "cap_reached": False},
             "checked": {"jobs": False, "disk": False},
         },
+        "requests": {"available": True, "error": False, "items": [], "hidden_older": 0},
         "needs": {"items": [], "hidden_older": 0, "note": "n"},
     },
 }
@@ -153,6 +158,24 @@ class PageFiles(unittest.TestCase):
     def test_three_tabs(self):
         tabs = re.findall(r'<button[^>]*data-tab="(\w+)"[^>]*>\s*([A-Za-z]+)', self.html)
         self.assertEqual([t[1] for t in tabs], ["Now", "Progress", "Chat"])
+
+    def test_requests_panel_and_accessible_controls(self):
+        # Ported from 42e82fd, adapted to v3: the old commit's progress-row
+        # button/checkmark asserts and its 4px-button assert are not ported,
+        # because v3 replaced them (word stamps on div rows; 3px in the v3
+        # layer over the unchanged base rule asserted by the phone test).
+        h = self.html
+        self.assertIn('id="requests"', h)
+        self.assertIn("'Your requests'", h)
+        self.assertIn('aria-controls="v-chat"', h)
+        self.assertIn('aria-labelledby="stitle"', h)
+        self.assertIn("el('button','ll'", h)
+        self.assertIn("setAttribute('aria-expanded'", h)
+        self.assertIn("e.key==='Escape'", h)
+        self.assertIn("Connection lost - showing older messages.", h)
+        self.assertIn("pointer-events:none", h)
+        self.assertIn("renderCard();renderRequests();renderNeeds()", h)
+        self.assertIn("'Working':'Waiting'", h)
 
     def test_old_quick_buttons_removed(self):
         self.assertNotIn("/api/cmd", self.html)
@@ -372,6 +395,8 @@ class MockServer(unittest.TestCase):
                 self.assertIn(k, s["pause"])
             for k in ("items", "hidden_older", "note"):
                 self.assertIn(k, j["needs"])
+            for k in ("available", "error", "items", "hidden_older"):
+                self.assertIn(k, j["requests"])
         Mock.scenario = "yes"
 
     def test_page_reads_only_known_api_paths(self):
