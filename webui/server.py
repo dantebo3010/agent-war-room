@@ -12,6 +12,7 @@ STATE = os.environ.get("WEBUI_STATE_DIR", HERE)  # tests only
 WARROOM = os.environ.get("WARROOM_LOG", os.path.join(BUS, "warroom", "WARROOM.log"))
 POST_SH = os.environ.get("POST_SH", os.path.join(BUS, "warroom", "post.sh"))
 WAKE_SH = os.environ.get("WAKE_SH", os.path.join(BUS, "wake.sh"))
+FREE_ASK_SH = os.environ.get("FREE_ASK_SH", os.path.join(BUS, "free-ask.sh"))
 SETUP_SH = os.environ.get("SETUP_SH", os.path.join(BUS, "setup.sh"))
 PRESET_IDS = ("zero-dollar", "budget", "heavyweight", "student-teacher")
 KEY_NAMES = {"gemini-key", "openrouter-key", "nvidia-key", "opencode-key", "cloudflare-key", "cloudflare-account-id"}
@@ -25,6 +26,8 @@ COOKIE = "warroom_session"
 SESSION_SECS = 30 * 86400
 MAX_BODY = 20000
 MAX_POST = 2000
+VOICE_TIMEOUT = 120  # free-ask.sh tries its free models in turn, then a local last resort
+VOICE_MAX_REPLY = 800
 ST = os.path.join(BUS, ".watchdog-state")
 NUDGE_TEXT = "Keep going please, and tell me where things stand. (sent from my phone)"
 STATIC = {"/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
@@ -585,6 +588,41 @@ def do_control(action):
         return True, "The nudge is posted. No new job started: " + (why[0] if why else "a lead job is already running.")
 
 
+# ---------- voice call, step 2: one free model, one short spoken reply ----------
+def voice_prompt(text):
+    """The prompt sent to free-ask.sh for one spoken caption: short on purpose."""
+    return "Answer in 1 to 3 short sentences, in plain spoken English with no markdown.\nQuestion: " + text
+
+
+def short_reply(text):
+    """First 3 sentences of a model answer, plain and speakable, or "" if nothing usable."""
+    text = re.sub(r"<think[^>]*>.*?</think\s*>", " ", text or "", flags=re.I | re.S)
+    text = re.sub(r"<think[^>]*>.*$", " ", text, flags=re.I | re.S)
+    text = " ".join(text.split()).strip()
+    parts = [p.strip() for p in re.findall(r"[^.!?]*[.!?]+|[^.!?]+", text) if p.strip()]
+    out = " ".join(parts[:3]).strip()
+    if len(out) > VOICE_MAX_REPLY:
+        out = out[:VOICE_MAX_REPLY].rsplit(" ", 1)[0].rstrip() + "."
+    return out
+
+
+def voice_ask(text):
+    """Caption text -> short reply from free-ask.sh (one model answers), or None. Never raises.
+
+    The prompt and the reply are never logged; only the failure kind is."""
+    try:
+        r = subprocess.run(["/bin/zsh", FREE_ASK_SH], input=voice_prompt(text) + "\n",
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           text=True, timeout=VOICE_TIMEOUT, env=dict(os.environ, BUS=BUS))
+    except Exception as e:
+        log("voice-ask failed: " + type(e).__name__)
+        return None
+    if r.returncode != 0:
+        log("voice-ask failed: exit %d" % r.returncode)
+        return None
+    return short_reply(r.stdout) or None
+
+
 # ---------- HTTP ----------
 def read_page(name):
     with open(os.path.join(HERE, name), "rb") as f:
@@ -749,7 +787,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._login()
         if not self._authed():
             return self._json(401, {"error": "Please sign in."})
-        if path not in ("/api/post", "/api/cmd", "/api/control", "/api/preset", "/api/keys"):
+        if path not in ("/api/post", "/api/cmd", "/api/control", "/api/preset", "/api/keys", "/api/voice-ask"):
             return self._json(404, {"error": "Not found."})
         body = self._body_json()
         if body is None:
@@ -781,6 +819,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"error": "Unknown action."})
             ok, msg = do_control(act)
             return self._json(200, {"ok": ok, "message": msg})
+        if path == "/api/voice-ask":
+            text = body.get("text")
+            text = clean_text(text) if isinstance(text, str) else ""
+            if not text:
+                return self._json(400, {"error": "Nothing to send."})
+            reply = voice_ask(text)
+            if not reply:
+                return self._json(502, {"error": "The free model did not answer. Try again."})
+            return self._json(200, {"reply": reply})
         if path == "/api/cmd":
             text = run_cmd(body.get("cmd")) if isinstance(body.get("cmd"), str) else None
             if text is None:

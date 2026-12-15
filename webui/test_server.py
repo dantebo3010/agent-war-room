@@ -9,10 +9,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 UNIT = tempfile.mkdtemp(prefix="warroom-unit-")
 atexit.register(shutil.rmtree, UNIT, True)
 os.makedirs(os.path.join(UNIT, ".watchdog-state"))
-U_LOG, U_POST, U_LEAD, U_ACT = [os.path.join(UNIT, n) for n in ("WARROOM.log", "post.sh", "lead.sh", "activity.sh")]
+U_LOG, U_POST, U_LEAD, U_ACT, U_FREE = [os.path.join(UNIT, n) for n in
+                                       ("WARROOM.log", "post.sh", "lead.sh", "activity.sh", "free-ask.sh")]
 os.environ.update(BUS_DIR=UNIT, WARROOM_LOG=U_LOG, POST_SH=U_POST, PLAN_FILE=os.path.join(UNIT, "plan.md"),
                   WEBUI_STATE_DIR=os.path.join(UNIT, "state"), LEAD_SH=U_LEAD, ACTIVITY_SH=U_ACT,
                   WEBUI_PASSWORD_FILE=os.path.join(UNIT, "no-password"), WAKE_SH=os.path.join(UNIT, "wake.sh"),
+                  FREE_ASK_SH=U_FREE,
                   SETUP_SH=os.path.join(HERE, "..", "setup.sh"), AWR_KEYS_DIR=os.path.join(UNIT, "keys"))
 os.makedirs(os.path.join(UNIT, "keys"), mode=0o700, exist_ok=True)
 os.environ.pop("LEAD_MAX_DAY", None)
@@ -72,6 +74,8 @@ class Base(unittest.TestCase):
         cls.plan = os.path.join(cls.tmp, "plan.md")
         cls.post_sh = os.path.join(cls.tmp, "post.sh")
         cls.wake_sh = os.path.join(cls.tmp, "wake.sh")
+        cls.free_sh = os.path.join(cls.tmp, "free-ask.sh")
+        cls.voice_prompt_file = os.path.join(cls.tmp, "voice-prompt.txt")
         cls.wd = os.path.join(cls.tmp, ".watchdog-state")
         cls.starts = os.path.join(cls.wd, "lead-starts.log")
         cls.lead_sh = os.path.join(cls.tmp, "lead.sh")
@@ -104,6 +108,10 @@ class Base(unittest.TestCase):
             f.write("mcp:1 lead/stubjob working 120\n")
         with open(cls.wake_sh, "w") as f:
             f.write("echo stub status ok\n")
+        with open(cls.free_sh, "w") as f:
+            f.write("#!/bin/zsh\ncat > %s\nprint -r -- 'One answer. Two answer. Three answer. Four answer.'\n"
+                    % cls.voice_prompt_file)
+        os.chmod(cls.free_sh, 0o755)
         with open(cls.plan, "w") as f:
             f.write("# Plan\nstep one\n")
         with open(cls.log, "wb") as f:
@@ -114,7 +122,7 @@ class Base(unittest.TestCase):
             with open(cls.pwfile, "w") as f:
                 f.write(cls.password + "\n")
         cls.port = free_port()
-        env = dict(os.environ, WARROOM_LOG=cls.log, POST_SH=cls.post_sh, WAKE_SH=cls.wake_sh, PLAN_FILE=cls.plan,
+        env = dict(os.environ, WARROOM_LOG=cls.log, POST_SH=cls.post_sh, WAKE_SH=cls.wake_sh, FREE_ASK_SH=cls.free_sh, PLAN_FILE=cls.plan,
                    WEBUI_PORT=str(cls.port), WEBUI_PASSWORD_FILE=cls.pwfile, WEBUI_STATE_DIR=cls.state,
                    BUS_DIR=cls.tmp, LEAD_SH=cls.lead_sh, ACTIVITY_SH=cls.act_sh,
                    SETUP_SH=os.path.join(HERE, "..", "setup.sh"), AWR_KEYS_DIR=cls.keys_dir)
@@ -342,12 +350,46 @@ class TestWithLogin(Base):
                 f.write(PNG)
 
     def test_new_api_routes_need_cookie(self):
+        try:
+            os.remove(self.voice_prompt_file)
+        except OSError:
+            pass
         for path in ("/api/overview", "/api/progress", "/api/plan"):
             code, body, _ = call(self.port, "GET", path)
             self.assertEqual(code, 401, path)
             self.assertIn("error", js(body))
         code, _, _ = call(self.port, "POST", "/api/control", {"action": "pause"}, H)
         self.assertEqual(code, 401)
+        code, _, _ = call(self.port, "POST", "/api/voice-ask", {"text": "are logged out posts answered"}, H)
+        self.assertEqual(code, 401)
+        self.assertFalse(os.path.exists(self.voice_prompt_file))
+
+    def test_voice_ask_route_returns_a_short_reply_from_the_free_model_stub(self):
+        try:
+            os.remove(self.voice_prompt_file)
+        except OSError:
+            pass
+        cookie = self.login()
+        # the route needs the page's header as well as the session cookie
+        code, _, _ = call(self.port, "POST", "/api/voice-ask", {"text": "hi"}, None, cookie)
+        self.assertEqual(code, 403)
+        # blank or non-string caption text is refused before any model is called
+        for bad in ({"text": "  \n "}, {"text": 7}, {}):
+            code, body, _ = call(self.port, "POST", "/api/voice-ask", bad, H, cookie)
+            self.assertEqual(code, 400, bad)
+            self.assertIn("error", js(body))
+        self.assertFalse(os.path.exists(self.voice_prompt_file))
+        code, body, _ = call(self.port, "POST", "/api/voice-ask", {"text": "are the tests green\nreally?"}, H, cookie)
+        self.assertEqual(code, 200)
+        # the stub answers in four sentences; the route keeps at most three
+        self.assertEqual(js(body), {"reply": "One answer. Two answer. Three answer."})
+        with open(self.voice_prompt_file) as f:
+            prompt = f.read()
+        self.assertIn("1 to 3 short sentences", prompt)
+        self.assertIn("Question: are the tests green really?", prompt)
+        # what was asked must not land in the server log (method, path and status only)
+        with open(os.path.join(self.state, "server.log"), errors="replace") as f:
+            self.assertNotIn("are the tests green", f.read())
 
     def test_overview_http_shape(self):
         cookie = self.login()
@@ -796,6 +838,57 @@ class TestUnitWithFiles(unittest.TestCase):
         ok, msg = server.do_control("nudge")
         self.assertFalse(ok)
         self.assertEqual(server._last_nudge, 0.0)  # a failed post does not use up the 60 s
+
+
+class TestVoiceAsk(unittest.TestCase):
+    """Step 2 units: the prompt asks for 1 to 3 sentences, and the reply is cut to suit speaking."""
+
+    def setUp(self):
+        self.prompt_file = os.path.join(UNIT, "voice-prompt.txt")
+        for p in (U_FREE, self.prompt_file):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+    def stub(self, body):
+        write(U_FREE, "#!/bin/zsh\ncat > %s\n%s\n" % (self.prompt_file, body), 0o755)
+
+    def test_prompt_asks_for_one_to_three_sentences(self):
+        p = server.voice_prompt("how is the hive?")
+        self.assertIn("1 to 3 short sentences", p)
+        self.assertIn("Question: how is the hive?", p)
+
+    def test_short_reply_keeps_at_most_three_sentences(self):
+        self.assertEqual(server.short_reply("One. Two! Three? Four. Five."), "One. Two! Three?")
+        self.assertEqual(server.short_reply("  Just   this.  "), "Just this.")
+        self.assertEqual(server.short_reply("no punctuation here"), "no punctuation here")
+        self.assertEqual(server.short_reply("<think>hidden reasoning</think>Visible answer. More here. And more. Extra."),
+                         "Visible answer. More here. And more.")
+        self.assertEqual(server.short_reply("   "), "")
+        self.assertEqual(server.short_reply(""), "")
+
+    def test_short_reply_caps_a_long_sentence_at_a_word_boundary(self):
+        out = server.short_reply("word " * 400)
+        self.assertLessEqual(len(out), server.VOICE_MAX_REPLY + 1)
+        self.assertTrue(out.endswith("."))
+        self.assertNotIn("  ", out)
+
+    def test_voice_ask_sends_the_prompt_and_truncates_the_reply(self):
+        self.stub("print -r -- 'One. Two. Three. Four.'")
+        self.assertEqual(server.voice_ask("are the tests green"), "One. Two. Three.")
+        with open(self.prompt_file) as f:
+            prompt = f.read()
+        self.assertIn("1 to 3 short sentences", prompt)
+        self.assertIn("Question: are the tests green", prompt)
+
+    def test_voice_ask_failures_return_none(self):
+        self.stub("print -r -- 'the model is busy' >&2; exit 1")
+        self.assertIsNone(server.voice_ask("anyone there"))
+        self.stub("exit 0")  # no answer at all
+        self.assertIsNone(server.voice_ask("anyone there"))
+        with unittest.mock.patch.object(server, "FREE_ASK_SH", os.path.join(UNIT, "no-such-script.sh")):
+            self.assertIsNone(server.voice_ask("anyone there"))
 
 
 class TestHtml(unittest.TestCase):

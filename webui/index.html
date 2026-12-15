@@ -115,6 +115,7 @@ h2{font-size:19px;margin:0 0 8px}
 #captions{flex:1;min-height:120px;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;overflow-wrap:anywhere}
 .cap{padding:3px 0}
 .cap.tmp{color:var(--mute)}
+.cap.ans{font-weight:700}
 #callbtns{display:flex;flex-direction:column;gap:10px}
 #talk{min-height:64px;font-weight:800;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #talk.live{background:var(--bad);border-color:var(--bad);color:#fff}
@@ -897,23 +898,61 @@ txt.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&desktop){e.preventDefault();sendMsg();}
 });
 
-/* ---- Call (page only, nothing is sent yet) ---- */
+/* ---- Call, step 2: captions go to one free model; its short reply is spoken in one voice ---- */
 var callView=$('callview'),talkBtn=$('talk'),caps=$('captions'),callStatus=$('callstatus'),callBtn=$('b-call');
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
-var rec=null,holding=false,tmpCap=null;
+var rec=null,holding=false,tmpCap=null,turnText='',thinking=false,speaking=false,callToken=0;
 function setCallStatus(t){callStatus.textContent=t;}
 function capAdd(text,tmp){
   var d=el('div','cap'+(tmp?' tmp':''),text);
   caps.appendChild(d);caps.scrollTop=caps.scrollHeight;
   return d;
 }
+function pickVoice(){
+  var vs=(window.speechSynthesis&&window.speechSynthesis.getVoices())||[];
+  var i;
+  for(i=0;i<vs.length;i++)if(/^en[-_]ZA/i.test(vs[i].lang||''))return vs[i];
+  for(i=0;i<vs.length;i++)if(/^en/i.test(vs[i].lang||''))return vs[i];
+  return null;
+}
+function speakReply(text){
+  if(!('speechSynthesis' in window)){setCallStatus('Reply received, but this browser cannot speak it out loud.');return;}
+  var u=new SpeechSynthesisUtterance(text);
+  var v=pickVoice();if(v){u.voice=v;u.lang=v.lang;}
+  speaking=true;setCallStatus('Speaking...');
+  u.onend=u.onerror=function(){speaking=false;if(!callView.hidden&&!thinking)setCallStatus('Ready. Hold the talk button to speak.');};
+  try{window.speechSynthesis.speak(u);}catch(e){speaking=false;setCallStatus('This browser could not speak the reply.');}
+}
+function askVoice(text){
+  var token=callToken;thinking=true;setCallStatus('Thinking...');
+  api('/api/voice-ask',{method:'POST',body:JSON.stringify({text:text})}).then(function(r){
+    thinking=false;
+    if(token!==callToken||callView.hidden)return;
+    var ans=(r.j&&r.j.reply)||'';
+    if(!ans){setCallStatus((r.j&&r.j.error)||'No reply. Please try again.');return;}
+    capAdd(ans).className='cap ans';
+    speakReply(ans);
+  }).catch(function(e){
+    thinking=false;
+    if(token!==callToken||callView.hidden)return;
+    if(e.message!=='auth')setCallStatus('Could not reach the Mac for a reply. Please try again.');
+  });
+}
+function sendTurn(){
+  var t=turnText.trim();turnText='';
+  if(t&&!callView.hidden)askVoice(t);
+}
 function micStop(abort){
   holding=false;
   talkBtn.className='';talkBtn.setAttribute('aria-pressed','false');talkBtn.textContent='Hold to talk';
+  if(abort)turnText='';
   if(rec){try{if(abort)rec.abort();else rec.stop();}catch(e){}}
+  if(!abort)sendTurn();
 }
 function startTalk(){
   if(!SR){setCallStatus('Live captions are not available in this browser. You can still hang up.');return;}
+  if(speaking){setCallStatus('Please wait for the reply to finish speaking.');return;}
+  if(thinking){setCallStatus('Thinking...');return;}
   if(holding)return;
   holding=true;
   talkBtn.className='live';talkBtn.setAttribute('aria-pressed','true');talkBtn.textContent='Listening... let go to stop';
@@ -927,7 +966,7 @@ function startTalk(){
         if(r.isFinal)fin+=r[0].transcript;
         else mid+=r[0].transcript;
       }
-      if(fin){if(tmpCap){tmpCap.remove();tmpCap=null;}capAdd(fin.trim());}
+      if(fin){if(tmpCap){tmpCap.remove();tmpCap=null;}var t=fin.trim();capAdd(t);turnText+=(turnText?' ':'')+t;}
       if(mid){if(!tmpCap)tmpCap=capAdd(mid,true);else{tmpCap.textContent=mid;caps.scrollTop=caps.scrollHeight;}}
     };
     rec.onerror=function(e){
@@ -937,6 +976,7 @@ function startTalk(){
     };
     rec.onend=function(){
       if(holding){try{rec.start();}catch(e){}}
+      else if(turnText)sendTurn();
       else if(!callView.hidden)setCallStatus('Mic is off.');
     };
   }
@@ -944,6 +984,7 @@ function startTalk(){
   setCallStatus('Listening... let go to stop.');
 }
 function openCall(){
+  callToken++;turnText='';thinking=false;speaking=false;
   callView.hidden=false;
   caps.replaceChildren(el('div','cap mute','Your words will show here.'));
   tmpCap=null;
@@ -951,6 +992,8 @@ function openCall(){
   talkBtn.focus();
 }
 function endCall(){
+  callToken++;thinking=false;speaking=false;turnText='';
+  if(window.speechSynthesis){try{window.speechSynthesis.cancel();}catch(e){}}
   micStop(true);
   callView.hidden=true;
   setCallStatus('Call ended.');

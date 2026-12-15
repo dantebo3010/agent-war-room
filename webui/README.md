@@ -11,8 +11,10 @@ Private page to read and post to the war room from a phone. Python standard libr
 - Failed sign-ins are limited to 5 per minute in total (a tunnel hides the real address).
 - Posts go in as `BOSS` through `warroom/post.sh` (the page uses `BOSS` even if `OWNER_LABEL` is changed).
 - API: `/api/overview` (are they working + questions for you), `/api/progress`, `/api/plan`, `/api/control`, ... see `server.py`.
+  The call screen posts final caption text to `/api/voice-ask`; the server asks one free model through `free-ask.sh` and returns
+  a reply cut to 1 to 3 sentences, which the page speaks aloud in one voice.
 - Settings come from environment variables or `config.sh` (start.sh loads it): `WEBUI_PORT`, `WEBUI_PASSWORD_FILE`, `LEAD_MAX_DAY`,
-  `BUS_DIR`, `WARROOM_LOG`, `POST_SH`, `WAKE_SH`, `ACTIVITY_SH`, `LEAD_SH`. Tests also use `TEST_NOW=HH:MM`.
+  `BUS_DIR`, `WARROOM_LOG`, `POST_SH`, `WAKE_SH`, `ACTIVITY_SH`, `LEAD_SH`, `FREE_ASK_SH`. Tests also use `TEST_NOW=HH:MM`.
 - Logs: `webui/server.log` (method, path, status only; trimmed over 1 MB). Stop: `kill $(cat webui/server.pid)`.
 
 ## Phone link that heals itself (`tunnel.sh`)

@@ -233,10 +233,11 @@ class PageFiles(unittest.TestCase):
 
 
 class CallUI(unittest.TestCase):
-    """Step 1 of the voice-call plan: the call screen is safe on a phone.
+    """Steps 1 to 2 of the voice-call plan: the call screen is safe on a phone.
 
-    The mic opens only while the talk button is held, and nothing on this
-    screen talks to the server yet.
+    The mic opens only while the talk button is held. When a turn ends, its
+    final caption text goes to /api/voice-ask (never the Chat tab) and the
+    short reply is shown as a caption and spoken in one picked voice.
     """
 
     @classmethod
@@ -294,9 +295,43 @@ class CallUI(unittest.TestCase):
         # the page-wide button rule keeps the tap instant, not a double-tap zoom
         self.assertIn("touch-action:manipulation", self.html)
 
-    def test_nothing_is_sent_to_the_server_yet(self):
-        for bad in ("fetch(", "postLine(", "/api/"):
+    def test_final_captions_are_sent_to_the_voice_route_not_the_chat_tab(self):
+        self.assertIn("api('/api/voice-ask'", self.js)
+        self.assertIn("turnText+=(turnText?' ':'')+t", self.js)
+        # one request per turn: finals collected while the button is held go on release
+        self.assertIn("if(!abort)sendTurn();", self.js)
+        self.assertIn("else if(turnText)sendTurn();", self.js)
+        self.assertIn("function sendTurn()", self.js)
+        for bad in ("postLine(", "/api/post"):
             self.assertNotIn(bad, self.js, bad)
+
+    def test_reply_is_shown_and_spoken_in_one_picked_voice(self):
+        self.assertIn("setCallStatus('Thinking...')", self.js)
+        self.assertIn("capAdd(ans).className='cap ans'", self.js)
+        self.assertIn("SpeechSynthesisUtterance", self.js)
+        self.assertIn("window.speechSynthesis.speak(u)", self.js)
+        self.assertIn("function pickVoice()", self.js)
+        pick = self.js[self.js.index("function pickVoice"):self.js.index("function speakReply")]
+        # a South African English voice is picked first, then any English voice
+        self.assertLess(pick.index("en[-_]ZA"), pick.index("/^en/"))
+        self.assertIn("u.voice=v", self.js)
+
+    def test_mic_stays_off_while_thinking_or_speaking(self):
+        start = self.js[self.js.index("function startTalk"):self.js.index("function openCall")]
+        self.assertIn("if(speaking)", start)
+        self.assertIn("if(thinking)", start)
+        # both gates come before the recognition is started
+        self.assertLess(start.index("if(speaking)"), start.index("rec.start()"))
+
+    def test_hang_up_stops_speech_and_drops_a_late_reply(self):
+        end_fn = self.js[self.js.index("function endCall"):]
+        self.assertIn("speechSynthesis.cancel()", end_fn)
+        self.assertIn("callToken++", end_fn)
+        self.assertIn("token!==callToken", self.js)
+
+    def test_reply_errors_are_shown_not_spoken(self):
+        self.assertIn("setCallStatus((r.j&&r.j.error)||'No reply. Please try again.')", self.js)
+        self.assertIn("Could not reach the Mac for a reply", self.js)
 
     def test_no_proof_wording_on_the_page(self):
         for name in ("index.html", "login.html"):
@@ -340,9 +375,9 @@ class MockServer(unittest.TestCase):
         Mock.scenario = "yes"
 
     def test_page_reads_only_known_api_paths(self):
-        paths = set(re.findall(r"'(/api/[a-z]+)", read("index.html")))
+        paths = set(re.findall(r"'(/api/[a-z-]+)", read("index.html")))
         self.assertEqual(paths, {"/api/overview", "/api/control", "/api/plan", "/api/progress", "/api/log", "/api/post",
-                                 "/api/presets", "/api/setup", "/api/preset", "/api/keys"})
+                                 "/api/presets", "/api/setup", "/api/preset", "/api/keys", "/api/voice-ask"})
 
 
 if __name__ == "__main__":
