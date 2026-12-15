@@ -74,7 +74,7 @@ fi
 [[ -s $BACKOFF ]] && (( $(date +%s) - $(cat $BACKOFF) < 120 )) && exit 0
 old=$(cat $D/CURRENT_URL 2>/dev/null)
 [[ -f $LOG ]] && (( $(stat -f %z $LOG) > 1000000 )) && mv -f $LOG $LOG.old
-mark=$(wc -c < $LOG 2>/dev/null || echo 0)
+mark=$( [[ -f $LOG ]] && wc -c < $LOG || echo 0 )
 rm -f $D/tunnel-[0-9]##.log(N)
 PLOG=$D/tunnel-new.log; rm -f $PLOG
 nohup $CF tunnel --no-autoupdate --url http://127.0.0.1:$PORT >> $PLOG 2>&1 &
