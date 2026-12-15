@@ -108,6 +108,17 @@ h2{font-size:19px;margin:0 0 8px}
 .tier{padding:6px 0;border-top:1px solid var(--line)}
 .keyrow{padding:8px 0;border-top:1px solid var(--line)}
 .keyrow input{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;margin:6px 0}
+#callview{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;gap:12px;background:var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 12px)}
+#calltop{display:flex;flex-direction:column;gap:2px}
+#calltitle{font-weight:800;font-size:19px}
+#callstatus{margin-top:2px}
+#captions{flex:1;min-height:120px;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;overflow-wrap:anywhere}
+.cap{padding:3px 0}
+.cap.tmp{color:var(--mute)}
+#callbtns{display:flex;flex-direction:column;gap:10px}
+#talk{min-height:64px;font-weight:800;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#talk.live{background:var(--bad);border-color:var(--bad);color:#fff}
+#hangup{min-height:64px;width:100%;background:var(--bad);border-color:var(--bad);color:#fff;font-weight:800}
 </style>
 </head>
 <body>
@@ -128,6 +139,11 @@ h2{font-size:19px;margin:0 0 8px}
     <h2>Team</h2>
     <div id="team-list"><div class="mute">Checking...</div></div>
     <div id="team-where" class="mute"></div>
+  </div>
+  <div class="card">
+    <h2>Voice</h2>
+    <button id="b-call" class="pri" style="width:100%">Call</button>
+    <div class="mute" style="margin-top:6px">Hold to talk. Your words show as captions.</div>
   </div>
   <div class="card">
     <h2>Controls</h2>
@@ -161,6 +177,14 @@ h2{font-size:19px;margin:0 0 8px}
   <button id="t-chat" role="tab" data-tab="chat">Chat</button>
 </nav>
 <div id="shade" hidden><div id="sheet" role="dialog" aria-modal="true"><div id="stitle" class="banner"></div><div id="sbody"></div><div id="sbtn"></div></div></div>
+<div id="callview" hidden>
+  <div id="calltop"><div id="calltitle">Call</div><div id="callstatus" class="mute" role="status" aria-live="polite">Ready.</div></div>
+  <div id="captions" aria-live="polite" aria-label="Live captions"><div class="cap mute" id="capempty">Your words will show here.</div></div>
+  <div id="callbtns">
+    <button id="talk" aria-pressed="false" aria-label="Hold to talk">Hold to talk</button>
+    <button id="hangup">Hang up</button>
+  </div>
+</div>
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
@@ -550,6 +574,81 @@ var desktop=window.matchMedia&&window.matchMedia('(pointer:fine)').matches;
 txt.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&desktop){e.preventDefault();sendMsg();}
 });
+
+/* ---- Call (page only, nothing is sent yet) ---- */
+var callView=$('callview'),talkBtn=$('talk'),caps=$('captions'),callStatus=$('callstatus'),callBtn=$('b-call');
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
+var rec=null,holding=false,tmpCap=null;
+function setCallStatus(t){callStatus.textContent=t;}
+function capAdd(text,tmp){
+  var d=el('div','cap'+(tmp?' tmp':''),text);
+  caps.appendChild(d);caps.scrollTop=caps.scrollHeight;
+  return d;
+}
+function micStop(abort){
+  holding=false;
+  talkBtn.className='';talkBtn.setAttribute('aria-pressed','false');talkBtn.textContent='Hold to talk';
+  if(rec){try{if(abort)rec.abort();else rec.stop();}catch(e){}}
+}
+function startTalk(){
+  if(!SR){setCallStatus('Live captions are not available in this browser. You can still hang up.');return;}
+  if(holding)return;
+  holding=true;
+  talkBtn.className='live';talkBtn.setAttribute('aria-pressed','true');talkBtn.textContent='Listening... let go to stop';
+  if(!rec){
+    rec=new SR();
+    rec.continuous=true;rec.interimResults=true;rec.lang=navigator.language||'en-US';
+    rec.onresult=function(e){
+      var fin='',mid='';
+      for(var i=e.resultIndex;i<e.results.length;i++){
+        var r=e.results[i];
+        if(r.isFinal)fin+=r[0].transcript;
+        else mid+=r[0].transcript;
+      }
+      if(fin){if(tmpCap){tmpCap.remove();tmpCap=null;}capAdd(fin.trim());}
+      if(mid){if(!tmpCap)tmpCap=capAdd(mid,true);else{tmpCap.textContent=mid;caps.scrollTop=caps.scrollHeight;}}
+    };
+    rec.onerror=function(e){
+      var why={'not-allowed':'Microphone permission was denied. Allow it in the browser settings to use captions.',
+        'service-not-allowed':'Speech-to-text is not allowed here.','audio-capture':'No microphone was found.'}[e.error];
+      setCallStatus(why||'Speech-to-text stopped ('+(e.error||'error')+').');
+    };
+    rec.onend=function(){
+      if(holding){try{rec.start();}catch(e){}}
+      else if(!callView.hidden)setCallStatus('Mic is off.');
+    };
+  }
+  try{rec.start();}catch(e){}
+  setCallStatus('Listening... let go to stop.');
+}
+function openCall(){
+  callView.hidden=false;
+  caps.replaceChildren(el('div','cap mute','Your words will show here.'));
+  tmpCap=null;
+  setCallStatus(SR?'Ready. Hold the talk button to speak.':'Live captions are not available in this browser. You can still hang up.');
+  talkBtn.focus();
+}
+function endCall(){
+  micStop(true);
+  callView.hidden=true;
+  setCallStatus('Call ended.');
+  callBtn.focus();
+}
+$('b-call').addEventListener('click',openCall);
+$('hangup').addEventListener('click',endCall);
+talkBtn.addEventListener('pointerdown',function(e){
+  e.preventDefault();
+  try{talkBtn.setPointerCapture(e.pointerId);}catch(x){}
+  startTalk();
+});
+['pointerup','pointercancel'].forEach(function(n){talkBtn.addEventListener(n,function(){micStop(false);});});
+talkBtn.addEventListener('keydown',function(e){
+  if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();startTalk();}
+});
+talkBtn.addEventListener('keyup',function(e){if(e.key===' '||e.key==='Enter')micStop(false);});
+talkBtn.addEventListener('contextmenu',function(e){e.preventDefault();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!callView.hidden)endCall();});
+document.addEventListener('visibilitychange',function(){if(document.hidden&&holding)micStop(true);});
 
 /* ---- start ---- */
 var overview=makeLoop(getOverview,function(){return fails>0?6000:15000;},function(){return !document.hidden;});

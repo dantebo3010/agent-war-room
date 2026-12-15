@@ -232,6 +232,77 @@ class PageFiles(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
 
 
+class CallUI(unittest.TestCase):
+    """Step 1 of the voice-call plan: the call screen is safe on a phone.
+
+    The mic opens only while the talk button is held, and nothing on this
+    screen talks to the server yet.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = read("index.html")
+        start = cls.html.find("/* ---- Call")
+        end = cls.html.find("/* ---- start ---- */")
+        cls.js = cls.html[start:end] if 0 <= start < end else ""
+
+    def css(self, sel):
+        m = re.search(re.escape(sel) + r"\{([^}]*)\}", self.html)
+        self.assertIsNotNone(m, sel)
+        return m.group(1)
+
+    def test_call_button_opens_the_call_screen(self):
+        self.assertRegex(self.html, r'<button[^>]*id="b-call"[^>]*>Call</button>')
+        self.assertIn('id="callview"', self.html)
+        self.assertIn("$('b-call').addEventListener('click',openCall)", self.js)
+        self.assertIn("callView.hidden=false", self.js)
+
+    def test_push_to_talk_is_the_default_and_the_only_way_the_mic_opens(self):
+        self.assertRegex(self.html, r'<button[^>]*id="talk"[^>]*>Hold to talk</button>')
+        self.assertIn('aria-pressed="false"', self.html)
+        self.assertIn("addEventListener('pointerdown'", self.js)
+        for ev in ("pointerup", "pointercancel"):
+            self.assertIn("'%s'" % ev, self.js)
+        self.assertIn("micStop(false)", self.js)
+        self.assertIn("rec.start()", self.js)
+        # opening the call never starts the mic: only holding the button does
+        open_fn = self.js[self.js.index("function openCall"):self.js.index("function endCall")]
+        self.assertNotIn("rec.start", open_fn)
+        self.assertNotIn("startTalk", open_fn)
+
+    def test_captions_region_and_graceful_fallback(self):
+        self.assertRegex(self.html, r'id="captions"[^>]*aria-live="polite"')
+        self.assertIn("SpeechRecognition", self.html)
+        self.assertIn("webkitSpeechRecognition", self.html)
+        self.assertIn("interimResults=true", self.js)
+        self.assertIn("rec.onresult", self.js)
+        self.assertIn("Live captions are not available in this browser", self.html)
+
+    def test_hang_up_ends_the_call_and_turns_the_mic_off(self):
+        self.assertRegex(self.html, r'<button[^>]*id="hangup"[^>]*>Hang up</button>')
+        self.assertIn("$('hangup').addEventListener('click',endCall)", self.js)
+        end_fn = self.js[self.js.index("function endCall"):]
+        self.assertIn("micStop(true)", end_fn)
+        self.assertIn("callView.hidden=true", end_fn)
+        self.assertIn("rec.abort()", self.js)
+
+    def test_call_buttons_are_thumb_sized(self):
+        for sel in ("#talk", "#hangup"):
+            m = re.search(r"min-height:\s*(\d+)px", self.css(sel))
+            self.assertIsNotNone(m, sel)
+            self.assertGreaterEqual(int(m.group(1)), 44, sel)
+        # the page-wide button rule keeps the tap instant, not a double-tap zoom
+        self.assertIn("touch-action:manipulation", self.html)
+
+    def test_nothing_is_sent_to_the_server_yet(self):
+        for bad in ("fetch(", "postLine(", "/api/"):
+            self.assertNotIn(bad, self.js, bad)
+
+    def test_no_proof_wording_on_the_page(self):
+        for name in ("index.html", "login.html"):
+            self.assertIsNone(re.search(r"proof", read(name), re.I), name)
+
+
 class MockServer(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
