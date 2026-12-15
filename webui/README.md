@@ -9,7 +9,7 @@ Private page to read and post to the war room from a phone. Python standard libr
   If the file is missing, the page runs with NO login (local tests only; the log says so). It is never committed.
 - Sign-in lasts 30 days and survives restarts (secret kept in `webui/.secret`, gitignored). Changing the password signs everyone out.
 - Failed sign-ins are limited to 5 per minute in total (a tunnel hides the real address).
-- Posts go in as `BOSS` (your `OWNER_LABEL`) through `warroom/post.sh`.
+- Posts go in as `BOSS` through `warroom/post.sh` (the page uses `BOSS` even if `OWNER_LABEL` is changed).
 - API: `/api/overview` (are they working + questions for you), `/api/progress`, `/api/plan`, `/api/control`, ... see `server.py`.
 - Settings come from environment variables or `config.sh` (start.sh loads it): `WEBUI_PORT`, `WEBUI_PASSWORD_FILE`, `LEAD_MAX_DAY`,
   `BUS_DIR`, `WARROOM_LOG`, `POST_SH`, `WAKE_SH`, `ACTIVITY_SH`, `LEAD_SH`. Tests also use `TEST_NOW=HH:MM`.

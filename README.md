@@ -18,7 +18,7 @@ to work like a team instead of one expensive chat that runs all day.
   `warroom/chat.sh` (or the single-window `warroom/warroom-console.py`) and appear as `BOSS`.
   `warroom/warroom-view.sh` is a colour live view.
 - **Planner vs builder split**: Opus only *plans* (read-only, 20-turn cap, `opus-plan.sh`). Sonnet
-  *builds* (fresh session, own git worktree, 60-turn cap, one small job per run, `claude-job.sh`).
+  *builds* (fresh session, own git worktree when T3 is up, 60-turn cap, one small job per run, `claude-job.sh`).
 - **Orchestrator**: Antigravity runs the loop, reads the plan, gives orders and reviews.
 - **Watchdog** (`watchdog.sh`): a free shell loop instead of a paid babysitter. It restarts an
   orchestrator that is alive but silent for 30+ minutes, notes frozen builder jobs, keeps the Mac awake
@@ -63,7 +63,7 @@ Plain English, newest ideas first:
    reads a prompt on stdin and prints an answer to use another model.
 
 Run all the tests: `tests/quick-reply-test.sh`, `tests/unstick-test.sh`, `tests/setup-test.sh`,
-`tests/fallback-test.sh`, `tests/hive-test.sh`, `python3 hive/test_squad.py`, `cd webui && /usr/bin/python3 -m unittest -v`, `zsh webui/test_tunnel.sh`.
+`tests/fallback-test.sh`, `tests/hive-test.sh`, `tests/post-test.sh`, `python3 hive/test_squad.py`, `python3 learner/test_observe.py`, `python3 tests/test_warroom_console.py`, `cd webui && /usr/bin/python3 -m unittest -v`, `zsh webui/test_tunnel.sh`.
 
 ## The cost-saving rules
 
