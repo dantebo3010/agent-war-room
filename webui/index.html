@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -119,33 +119,260 @@ h2{font-size:19px;margin:0 0 8px}
 #talk{min-height:64px;font-weight:800;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #talk.live{background:var(--bad);border-color:var(--bad);color:#fff}
 #hangup{min-height:64px;width:100%;background:var(--bad);border-color:var(--bad);color:#fff;font-weight:800}
+/* ============================================================
+   The open register (design v3): paper, stamps, tallies.
+   Layered over the base rules above: same hooks, same data,
+   light first with dark by the real media query, system fonts.
+   ============================================================ */
+:root{
+  --paper:#E7EAE3;--leaf:#F5F7F1;--reg-ink:#1E2A25;--soft:#55645C;
+  --reg-rule:#C3CBC0;--reg-strong:#758176;--red:#A33A2A;--green:#1F6A4A;
+  --amber:#8A5A12;--slate:#4E5F6B;--redline:rgba(163,58,42,.5);
+  --ask-bg:#F8F1E1;--ask-line:#D9C9A4;--on-amber:#F5F7F1;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Baskerville,Georgia,serif;
+  --sans:"Avenir Next",Avenir,"Gill Sans","Helvetica Neue",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --bg:var(--paper);--fg:var(--reg-ink);--mute:var(--soft);--card:var(--leaf);--line:var(--reg-rule);
+  --acc:var(--amber);--ok:var(--green);--bad:var(--red);--grey:var(--slate);
+  --okbg:var(--paper);--badbg:var(--paper);--greybg:var(--paper);
+  --boss:var(--ask-bg);--bossline:var(--amber);--mention:var(--leaf);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --paper:#121814;--leaf:#1A221D;--reg-ink:#E9EDE6;--soft:#A9B6AC;
+    --reg-rule:#33413A;--reg-strong:#5C7263;--red:#E08C79;--green:#82D2A9;
+    --amber:#E3B466;--slate:#A6BCC8;--redline:rgba(224,140,121,.45);
+    --ask-bg:#221C12;--ask-line:#4A3A1E;--on-amber:#1B1409;
+    --bg:var(--paper);--fg:var(--reg-ink);--mute:var(--soft);--card:var(--leaf);--line:var(--reg-rule);
+    --acc:var(--amber);--ok:var(--green);--bad:var(--red);--grey:var(--slate);
+    --okbg:var(--paper);--badbg:var(--paper);--greybg:var(--paper);
+    --boss:var(--ask-bg);--bossline:var(--amber);--mention:var(--leaf);
+  }
+}
+html,body{background:var(--paper)}
+body{font-family:var(--sans);color:var(--reg-ink);line-height:1.55}
+h1,h2,h3,h4{font-family:var(--serif)}
+:focus-visible{outline:3px solid var(--reg-ink);outline-offset:2px;border-radius:3px}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.skip{position:absolute;left:12px;top:-70px;z-index:50;background:var(--reg-ink);color:var(--paper);padding:10px 14px;border-radius:3px;font-weight:700;text-decoration:none}
+.skip:focus{top:12px}
+button{border-radius:3px;border-color:var(--reg-ink);background:transparent;color:var(--reg-ink);font-weight:600}
+button.pri{background:var(--amber);border-color:var(--amber);color:var(--on-amber)}
+/* masthead */
+#header{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:2px 16px;padding:16px;border-bottom:2px solid var(--reg-ink);background:var(--paper)}
+.mast-brand{min-width:0}
+#header h1{margin:0;font:600 30px/1.12 var(--serif);letter-spacing:-.01em;color:var(--reg-ink)}
+.mast-sub{margin:2px 0 0;font:italic 17px/1.4 var(--serif);color:var(--soft)}
+.mast-right{font:17px/1.5 var(--mono);color:var(--soft)}
+@media(min-width:620px){#header{padding:18px 24px 14px}.mast-right{text-align:right}}
+@media(min-width:1100px){#header{padding:26px 32px 14px}}
+.live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;vertical-align:1px;animation:breathe 6s ease-in-out infinite alternate}
+@keyframes breathe{from{opacity:.35}to{opacity:1}}
+/* page and sections */
+.view{padding:0 16px 28px}
+@media(min-width:620px){.view{padding:0 24px 28px}}
+@media(min-width:1100px){.view{padding:0 32px 40px}}
+.card{background:transparent;border:0;border-radius:0;padding:0;margin:0 0 26px;box-shadow:none}
+.card>h2{font:600 20px/1.3 var(--serif);margin:0 0 8px;color:var(--reg-ink)}
+#teamcard,#voicecard,#controlscard{border-top:2px solid var(--reg-ink);padding-top:12px}
+#hint{border:1px dashed var(--slate);padding:12px}
+/* the verdict */
+#card{border-bottom:1px solid var(--reg-rule);padding-bottom:18px}
+#card.yes,#card.no,#card.unk{background:transparent;border-color:var(--reg-rule)}
+#card .q{font:700 17px/1.4 var(--sans);color:var(--soft);margin:18px 0 0}
+#card .big{font:400 clamp(26px,3.4vw,38px)/1.24 var(--serif);letter-spacing:-.004em;max-width:26ch;text-wrap:balance;color:var(--reg-ink);margin:8px 0 0}
+#card.yes .big,#card.no .big,#card.unk .big{color:var(--reg-ink)}
+.head{font:600 17px/1.5 var(--serif);margin:10px 0 0}
+.reason{font:17px/1.5 var(--serif);color:var(--soft);margin:4px 0 0;max-width:62ch}
+.job{border-top:1px solid var(--reg-rule);padding:14px 0 12px}
+.job .stamp{margin:0 0 6px}
+.job .bad{font-weight:600}
+.facts{border-top:1px solid var(--reg-rule);margin-top:8px;padding-top:10px}
+.facts div{padding:3px 0;font:17px/1.45 var(--sans)}
+#upd{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--soft);margin-top:10px}
+.ll{width:100%;text-align:left;background:transparent;border:1px solid var(--reg-rule);border-radius:2px;font-family:var(--mono)}
+/* the tally: counts from the same data, nothing typed by hand */
+.tally{list-style:none;margin:18px 0 0;padding:0;font:17px/1.45 var(--sans);color:var(--soft)}
+.tally:empty{display:none}
+.tally li{display:grid;grid-template-columns:4.2ch 1fr;gap:10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--reg-rule)}
+.tally li:first-child{border-top:0;padding-top:0}
+.tally b{font:500 21px/1 var(--serif);font-variant-numeric:lining-nums tabular-nums;text-align:right;color:var(--reg-ink)}
+.tally .n-red b{color:var(--red)}
+.tally .n-amber b{color:var(--amber)}
+.tally .n-green b{color:var(--green)}
+.tally .n-slate b{color:var(--slate)}
+@media(min-width:760px){
+  #card{display:grid;grid-template-columns:minmax(0,1fr) 250px;column-gap:40px;align-items:start}
+  .verdict-main{grid-column:1}
+  #tally{grid-column:2;border-left:1px solid var(--reg-rule);padding-left:24px}
+  #jobs,#facts,#upd{grid-column:1/-1}
+}
+/* stamps: state is a word first, colour second */
+.stamp{display:inline-block;max-width:100%;text-align:center;font:800 17px/1.3 var(--sans);letter-spacing:.02em;padding:2px 7px 1px;border:1.5px solid currentColor;border-radius:3px;background:var(--paper);transform:rotate(-1.4deg)}
+.st-red{color:var(--red);border-width:2px}
+.st-stop{color:var(--soft)}
+.st-run{color:var(--green)}
+.st-merged{color:var(--paper);background:var(--green);border-color:var(--green)}
+.st-wait{color:var(--amber)}
+.st-unknown{color:var(--slate);border-style:dashed}
+#vstamp{margin:10px 0 0}
+/* the pinned exception strip */
+.strip{position:sticky;top:0;z-index:30;margin:0 -16px;padding:0 16px;background:var(--paper);border-bottom:1px solid var(--reg-strong)}
+@media(min-width:620px){.strip{margin-left:-24px;margin-right:-24px;padding-left:24px;padding-right:24px}}
+@media(min-width:1100px){.strip{margin-left:-32px;margin-right:-32px;padding-left:32px;padding-right:32px}}
+.ex{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:44px;padding:4px 0 4px 10px;border-left:4px solid transparent;color:var(--reg-ink);text-decoration:none}
+.ex::after{content:"\203A";flex:none;margin-left:auto;font:700 18px/1 var(--sans);color:var(--soft)}
+.ex + .ex{border-top:1px solid var(--reg-rule)}
+.ex-red{border-left-color:var(--red)}
+.ex-wait{border-left-color:var(--amber)}
+.ex .stamp{flex:none;transform:none}
+.ex-text{flex:1 1 12ch;min-width:0;font:17px/1.35 var(--sans);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.ex-text strong{font-weight:700}
+.ex-red .ex-text strong{color:var(--red)}
+.ex-wait .ex-text strong{color:var(--amber)}
+.ex-action{display:none;flex:none;font:700 17px/1 var(--sans);text-decoration:underline;text-underline-offset:3px;min-height:44px;align-items:center}
+.ex:hover .ex-text{text-decoration:underline;text-underline-offset:3px}
+@media(min-width:620px){.ex::after{display:none}.ex-action{display:inline-flex}.ex-text{display:block;-webkit-line-clamp:unset;overflow:visible}}
+@media(min-width:860px){.strip{display:grid;grid-template-columns:1fr 1fr}.ex + .ex{border-top:0}.ex:first-child{border-right:1px solid var(--reg-rule)}.ex:only-child{grid-column:1/-1;border-right:0}}
+#card,#needs{scroll-margin-top:120px}
+/* needs you: the one warm surface */
+#needs{border-top:2px solid var(--amber);padding-top:16px}
+#needs h2{display:flex;align-items:center;gap:10px;font:600 23px/1.2 var(--serif);margin:0 0 14px}
+.count-badge{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;border:1.5px solid var(--amber);border-radius:12px;color:var(--amber);font:800 17px/1 var(--sans)}
+#needs .item{background:var(--ask-bg);border:1px solid var(--ask-line);border-left:3px solid var(--amber);padding:16px;margin:0 0 14px}
+@media(min-width:620px){#needs .item{padding:20px 22px 18px}}
+#needs .item .who{font:700 17px/1.4 var(--sans);color:var(--amber)}
+#needs .item .txt{font:17px/1.5 var(--serif);color:var(--reg-ink);margin:6px 0 12px}
+#needs .btns{gap:10px}
+#needs .btns button{flex:0 1 auto;min-width:88px}
+#needs .btns .yes{background:var(--amber);border-color:var(--amber);color:var(--on-amber)}
+#needs .btns .no{background:transparent;border-color:transparent;text-decoration:underline;text-underline-offset:3px;color:var(--reg-ink)}
+#needs .mute{margin-top:8px}
+/* team, voice, controls */
+.team-btn{background:transparent;border:0;border-top:1px solid var(--reg-rule);border-radius:0;padding:12px 2px;margin:0}
+.team-btn.on{border-left:3px solid var(--green);box-shadow:none}
+.team-btn .tn{font:600 19px/1.35 var(--serif);color:var(--reg-ink)}
+.team-btn .tm,.team-btn .td{font:17px/1.45 var(--sans);color:var(--soft)}
+.ctl button{width:100%;text-align:left}
+#voicecard .mute{margin-top:6px}
+.footnote{margin:28px 0 0;padding-top:14px;border-top:1px solid var(--reg-rule);font:17px/1.5 var(--sans);color:var(--soft)}
+/* progress lanes */
+#v-prog>h2{font:600 26px/1.2 var(--serif);margin:18px 0 4px}
+#v-prog .mute{font:italic 17px/1.5 var(--serif)}
+.lane{margin-top:26px}
+.lane-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0;padding:0 0 8px;border-bottom:1px solid var(--reg-strong);font:700 17px/1.3 var(--sans)}
+.lane-name{font-weight:800}
+.lane-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border:1.5px solid currentColor;border-radius:11px;font:800 17px/1 var(--sans)}
+.lane-note{margin-left:auto;color:var(--soft);font-weight:500;text-align:right}
+.lane-red .lane-head{color:var(--red)}
+.lane-run .lane-head{color:var(--green)}
+.lane-done .lane-head{color:var(--reg-ink)}
+.prow{border-top:1px solid var(--reg-rule);padding:12px 0;gap:12px}
+.prow .t{font-variant-numeric:tabular-nums;color:var(--soft);padding-top:3px}
+.prow .ic{flex:none;width:auto}
+.prow .ic .stamp{transform:rotate(-1deg)}
+.prow .tx{font:17px/1.5 var(--serif);color:var(--reg-ink)}
+.prow .tx b{font-weight:700}
+/* chat */
+#v-chat{background:var(--paper)}
+#log{padding:8px 16px}
+.ln{background:transparent;border-radius:0;border-left:3px solid transparent;margin:3px 0;padding:4px 8px}
+.ln .t{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.ln .n{color:var(--green)}
+.ln.boss{border-left-color:var(--amber)}
+.ln.boss .n{color:var(--amber)}
+.ln.ment{border-left-color:var(--green)}
+#send{background:var(--leaf);border-top:1px solid var(--reg-rule);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+#txt{background:var(--paper);border-color:var(--reg-rule);border-radius:2px;color:var(--reg-ink)}
+#go{background:var(--amber);color:var(--on-amber);border:1.5px solid var(--amber);border-radius:3px}
+#jump{background:var(--reg-ink);color:var(--paper);border-radius:2px;box-shadow:none}
+#note{color:var(--soft)}
+/* tabs: bottom bar on a phone, rail on a laptop */
+#tabs{background:var(--leaf);border-top:1px solid var(--reg-rule)}
+#tabs button{color:var(--soft);border-top:3px solid transparent}
+#tabs button.on{color:var(--reg-ink);border-top-color:var(--reg-ink);background:var(--paper)}
+#badge{background:transparent;border:1.5px solid var(--amber);color:var(--amber);border-radius:12px}
+.rail-foot{display:none}
+@media(min-width:1100px){
+  body{display:grid;grid-template-columns:216px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  #header{grid-column:2;grid-row:1}
+  #views{grid-column:2;grid-row:2}
+  #tabs{grid-column:1;grid-row:1/3;flex-direction:column;border-top:0;border-right:1px solid var(--reg-rule);padding:26px 16px 20px}
+  #tabs button{flex:none;min-height:48px;text-align:left;border-top:0;border-left:3px solid transparent;padding:0 12px}
+  #tabs button.on{border-top-color:transparent;border-left-color:var(--reg-ink);background:var(--paper);color:var(--reg-ink)}
+  .rail-foot{display:block;margin-top:auto;padding:0 12px;font:17px/1.5 var(--sans);color:var(--soft)}
+  .rail-foot p{margin:0 0 8px}
+  .footnote{display:none}
+}
+@media(min-width:1220px){
+  #v-now.on{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:0 40px;align-content:start;grid-template-areas:"card card" "strip strip" "needs team" "needs voice" "needs controls" "needs hint"}
+  #card{grid-area:card}
+  #strip{grid-area:strip}
+  #needs{grid-area:needs}
+  #teamcard{grid-area:team}
+  #voicecard{grid-area:voice}
+  #controlscard{grid-area:controls}
+  #hint{grid-area:hint}
+}
+/* toast, sheet, plan, key rows, call */
+#toast{background:var(--leaf);color:var(--reg-ink);border:1px solid var(--reg-strong);border-radius:2px;box-shadow:none;pointer-events:none}
+#toast.err{background:var(--leaf);color:var(--red);border-color:var(--red)}
+#shade{background:rgba(10,14,12,.45)}
+#sheet{background:var(--leaf);border-radius:0;border-top:2px solid var(--reg-ink)}
+#sheet textarea{background:var(--paper);border-color:var(--reg-rule);border-radius:2px;color:var(--reg-ink)}
+.banner{color:var(--amber);font-family:var(--sans)}
+.pl{border-top:1px solid var(--reg-rule)}
+.pl span{font-family:var(--serif)}
+.tier{border-top:1px solid var(--reg-rule)}
+.keyrow{border-top:1px solid var(--reg-rule)}
+.keyrow input{background:var(--paper);border-color:var(--reg-rule);border-radius:2px;color:var(--reg-ink)}
+#callview{background:var(--paper)}
+#captions{background:var(--leaf);border-color:var(--reg-rule);border-radius:2px}
+.cap{font-family:var(--serif)}
+#talk{background:var(--leaf);border-color:var(--reg-ink);color:var(--reg-ink);border-radius:3px}
+#talk.live{background:var(--red);border-color:var(--red);color:var(--paper)}
+#hangup{background:var(--red);border-color:var(--red);color:var(--paper);border-radius:3px}
+#calltitle{font-family:var(--serif)}
 </style>
 </head>
 <body>
 <div id="toast" role="status" aria-live="polite" hidden></div>
+<a class="skip" href="#views">Skip to main content</a>
+<header id="header">
+  <div class="mast-brand">
+    <h1>War room</h1>
+    <p class="mast-sub">the hive's open register</p>
+  </div>
+  <div class="mast-right"><span id="livedot" class="live-dot" aria-hidden="true" hidden></span><span id="hstatus" class="st"></span></div>
+</header>
 <main id="views">
-<section id="v-now" class="view on" aria-label="Now">
+<section id="v-now" class="view on" role="tabpanel" aria-labelledby="t-now">
   <div id="card" class="card unk">
-    <div class="q">Are they working?</div>
-    <div id="big" class="big">Checking...</div>
-    <div id="head" class="head"></div>
-    <div id="reason" class="reason"></div>
+    <div class="verdict-main">
+      <div class="q">Are they working?</div>
+      <div><span id="vstamp" class="stamp st-unknown">Checking</span></div>
+      <div id="big" class="big">Checking...</div>
+      <div id="head" class="head"></div>
+      <div id="reason" class="reason"></div>
+    </div>
+    <ul id="tally" class="tally" aria-label="Right now"></ul>
     <div id="jobs"></div>
     <div id="facts" class="facts" hidden></div>
     <div id="upd" class="mute"></div>
   </div>
+  <nav id="strip" class="strip" aria-label="Worth a look, pinned" hidden></nav>
   <div id="needs" class="card"></div>
   <div class="card" id="teamcard">
     <h2>Team</h2>
     <div id="team-list"><div class="mute">Checking...</div></div>
     <div id="team-where" class="mute"></div>
   </div>
-  <div class="card">
+  <div class="card" id="voicecard">
     <h2>Voice</h2>
     <button id="b-call" class="pri" style="width:100%">Call</button>
     <div class="mute" style="margin-top:6px">Hold to talk. Your words show as captions.</div>
   </div>
-  <div class="card">
+  <div class="card" id="controlscard">
     <h2>Controls</h2>
     <div class="ctl">
       <button id="b-nudge">Get them moving</button>
@@ -157,13 +384,14 @@ h2{font-size:19px;margin:0 0 8px}
     <div>Tip: Share, then Add to Home Screen, to open this like an app.</div>
     <div class="btns" style="margin-top:10px"><button id="hint-x">Got it</button></div>
   </div>
+  <p class="footnote">Times are on a 24-hour clock.<br>Questions for you are found by their wording, so check the Chat tab too.</p>
 </section>
-<section id="v-prog" class="view" aria-label="Progress">
+<section id="v-prog" class="view" role="tabpanel" aria-labelledby="t-prog">
   <h2>Progress</h2>
   <p class="mute" style="margin-top:0">Only merges, finished items, blockers and test results. Everything else is in Chat.</p>
   <div id="plist"></div>
 </section>
-<section id="v-chat" class="view" aria-label="Chat">
+<section id="v-chat" class="view" role="tabpanel" aria-labelledby="t-chat">
   <div id="wrap"><div id="log"></div><button id="jump" hidden>Jump to latest</button></div>
   <div id="send">
     <div id="row"><textarea id="txt" rows="1" placeholder="Write to the war room" aria-label="Message"></textarea><button id="go">Send</button></div>
@@ -171,12 +399,16 @@ h2{font-size:19px;margin:0 0 8px}
   </div>
 </section>
 </main>
-<nav id="tabs" role="tablist">
-  <button id="t-now" class="on" role="tab" data-tab="now">Now<span id="badge" hidden></span></button>
-  <button id="t-prog" role="tab" data-tab="prog">Progress</button>
-  <button id="t-chat" role="tab" data-tab="chat">Chat</button>
+<nav id="tabs" role="tablist" aria-label="War room sections">
+  <button id="t-now" class="on" role="tab" data-tab="now" aria-controls="v-now" aria-selected="true">Now<span id="badge" hidden></span></button>
+  <button id="t-prog" role="tab" data-tab="prog" aria-controls="v-prog" aria-selected="false">Progress</button>
+  <button id="t-chat" role="tab" data-tab="chat" aria-controls="v-chat" aria-selected="false">Chat</button>
+  <div class="rail-foot">
+    <p>Times are on a 24-hour clock.</p>
+    <p>Questions for you are found by their wording, so check the Chat tab too.</p>
+  </div>
 </nav>
-<div id="shade" hidden><div id="sheet" role="dialog" aria-modal="true"><div id="stitle" class="banner"></div><div id="sbody"></div><div id="sbtn"></div></div></div>
+<div id="shade" hidden><div id="sheet" role="dialog" aria-modal="true" aria-labelledby="stitle"><div id="stitle" class="banner"></div><div id="sbody"></div><div id="sbtn"></div></div></div>
 <div id="callview" hidden>
   <div id="calltop"><div id="calltitle">Call</div><div id="callstatus" class="mute" role="status" aria-live="polite">Ready.</div></div>
   <div id="captions" aria-live="polite" aria-label="Live captions"><div class="cap mute" id="capempty">Your words will show here.</div></div>
@@ -232,8 +464,8 @@ function openSheet(title,body,buttons){
   $('stitle').textContent=title;
   var sb=$('sbody');sb.replaceChildren(body);
   var bb=$('sbtn');bb.replaceChildren();
-  var shade=$('shade');
-  function close(){shade.hidden=true;}
+  var shade=$('shade'),previous=document.activeElement;
+  function close(){shade.hidden=true;if(previous&&previous.isConnected&&previous.focus)previous.focus();}
   closeSheet=close;
   buttons.forEach(function(b){
     var x=el('button',b.pri?'pri':'',b.label);
@@ -241,8 +473,10 @@ function openSheet(title,body,buttons){
     bb.appendChild(x);
   });
   shade.hidden=false;
+  var fb=bb.querySelector('button');if(fb)fb.focus();
 }
 $('shade').addEventListener('click',function(e){if(e.target===$('shade'))closeSheet();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('shade').hidden){e.preventDefault();closeSheet();}});
 function confirmSheet(title,text,okLabel,run){
   openSheet(title,el('div','',text),[
     {label:'Cancel',fn:function(c){c();}},
@@ -260,12 +494,22 @@ function showTab(name){
     $(TABS[k]).className='view'+(k===name?' on':'');
     $('t-'+k).className=k===name?'on':'';
     $('t-'+k).setAttribute('aria-selected',k===name?'true':'false');
+    $('t-'+k).tabIndex=k===name?0:-1;
   });
   if(name==='chat'){size=null;if(atBottom)logEl.scrollTop=logEl.scrollHeight;}
   syncLoops();
 }
 Array.prototype.forEach.call(document.querySelectorAll('#tabs button'),function(b){
   b.addEventListener('click',function(){showTab(b.getAttribute('data-tab'));});
+  b.addEventListener('keydown',function(e){
+    var names=Object.keys(TABS),i=names.indexOf(b.getAttribute('data-tab')),next;
+    if(e.key==='ArrowRight')next=(i+1)%names.length;
+    else if(e.key==='ArrowLeft')next=(i+names.length-1)%names.length;
+    else if(e.key==='Home')next=0;
+    else if(e.key==='End')next=names.length-1;
+    else return;
+    e.preventDefault();showTab(names[next]);$('t-'+names[next]).focus();
+  });
 });
 
 /* ---- Now: overview ---- */
@@ -274,11 +518,60 @@ function fact(box,label,value,cls){
   var d=el('div','');d.appendChild(el('span','mute',label+': '));
   d.appendChild(el('span',cls||'',value));box.appendChild(d);
 }
+function tallyRow(box,n,label,cls){
+  var li=el('li',cls||'');li.appendChild(el('b','',String(n)));li.appendChild(el('span','',label));box.appendChild(li);
+}
+function renderTally(){
+  var box=$('tally');if(!box)return;
+  box.replaceChildren();
+  var o=lastO;if(!o||fails>=2)return;
+  var s=o.status||{},jobs=s.jobs||[],running=0,stuck=0;
+  jobs.forEach(function(j){if(j.state==='frozen')stuck++;else running++;});
+  tallyRow(box,running,'running','n-green');
+  if(stuck)tallyRow(box,stuck,'stuck','n-red');
+  tallyRow(box,((o.needs||{}).items||[]).length,'waiting on you','n-amber');
+  if(s.verdict==='unknown')tallyRow(box,1,'could not check','n-slate');
+}
+function exRow(kind,href,stampCls,stampText,action,strongText,restText){
+  var a=el('a','ex '+kind);a.href=href;
+  a.appendChild(el('span','stamp '+stampCls,stampText));
+  var tx=el('span','ex-text');tx.appendChild(el('strong','',strongText));tx.appendChild(document.createTextNode(restText));a.appendChild(tx);
+  var act=el('span','ex-action',action);act.setAttribute('aria-hidden','true');a.appendChild(act);
+  return a;
+}
+function renderStrip(){
+  var strip=$('strip');if(!strip)return;
+  strip.replaceChildren();
+  if(!lastO||fails>=2){strip.hidden=true;return;}
+  var s=lastO.status||{},added=false,jobs=s.jobs||[];
+  for(var i=0;i<jobs.length;i++){
+    if(jobs[i].state==='frozen'){
+      strip.appendChild(exRow('ex-red','#card','st-red','Stuck','Open',jobs[i].branch||'Job',' has not changed any file for '+jobs[i].idle_mins+(jobs[i].idle_mins===1?' minute':' minutes')+'. It looks stuck.'));
+      added=true;break;
+    }
+  }
+  var items=(lastO.needs||{}).items||[];
+  if(items.length){
+    strip.appendChild(exRow('ex-wait','#needs','st-wait','Waiting on you','Answer',items[0].name||'Someone',' asks: '+(items[0].text||'')));
+    added=true;
+  }
+  strip.hidden=!added;
+}
 function renderCard(){
   var o=lastO,stale=fails>=2,s=(o&&o.status)||{};
   var v=s.verdict==='yes'||s.verdict==='no'?s.verdict:'unk';
   if(stale||!o)v='unk';
   $('card').className='card '+v;
+  var vs=$('vstamp');
+  if(vs){
+    if(stale||!o){vs.className='stamp st-unknown';vs.textContent=stale?'Could not check':'Checking';}
+    else if(v==='yes'){vs.className='stamp st-run';vs.textContent='Working';}
+    else if(v==='no'){vs.className='stamp st-stop';vs.textContent='Not working';}
+    else{vs.className='stamp st-unknown';vs.textContent='Could not check';}
+  }
+  var hs=$('hstatus');
+  if(hs)hs.textContent=(stale||!o)?'':('Last checked '+(o.as_of||clock())+'.');
+  var ld=$('livedot');if(ld)ld.hidden=stale||!o;
   var big=$('big');
   if(stale)big.textContent="Can't reach the Mac right now";
   else if(!o)big.textContent='Checking...';
@@ -291,11 +584,13 @@ function renderCard(){
     (s.jobs||[]).forEach(function(j){
       var d=el('div','job');
       var line=(j.who||'Job')+' on '+(j.branch||'?')+' since '+(j.since||'?')+' ('+ago(j.since_mins)+'). Last change '+ago(j.idle_mins)+'.';
+      d.appendChild(el('span','stamp '+(j.state==='frozen'?'st-red':'st-run'),j.state==='frozen'?'Stuck':'Running'));
       d.appendChild(el('div','',line));
       if(j.state==='frozen')d.appendChild(el('div','bad','It looks stuck.'));
       if(j.last_line){
-        var l=j.last_line,ll=el('div','ll',l.time+' '+l.name+': '+l.text);
-        ll.addEventListener('click',function(){ll.classList.toggle('open');});
+        var l=j.last_line,ll=el('button','ll',l.time+' '+l.name+': '+l.text);
+        ll.type='button';ll.setAttribute('aria-expanded','false');
+        ll.addEventListener('click',function(){var open=ll.classList.toggle('open');ll.setAttribute('aria-expanded',open?'true':'false');});
         d.appendChild(ll);
       }
       jobs.appendChild(d);
@@ -314,13 +609,16 @@ function renderCard(){
   }else facts.hidden=true;
   $('upd').textContent=o?'Updated '+(o.as_of||clock()):'';
   $('b-pause').textContent=(s.pause&&s.pause.lead_off)?'Resume lead jobs':'Pause lead jobs';
+  renderTally();renderStrip();
 }
 function renderNeeds(){
   var box=$('needs');box.replaceChildren();
   var n=(lastO&&lastO.needs)||{items:[]},items=n.items||[];
   var b=$('badge');
   if(items.length){b.textContent=String(items.length);b.hidden=false;}else b.hidden=true;
-  box.appendChild(el('h2','','Needs you'));
+  var nh=el('h2','','Needs you');
+  if(items.length){var nb=el('span','count-badge',String(items.length));nb.setAttribute('aria-label',items.length+(items.length===1?' question':' questions'));nh.appendChild(nb);}
+  box.appendChild(nh);
   if(!items.length)box.appendChild(el('div','','Nothing is waiting for you.'));
   items.forEach(function(it){
     var d=el('div','item');
@@ -339,6 +637,7 @@ function renderNeeds(){
   });
   if(n.hidden_older>0)box.appendChild(el('div','mute',n.hidden_older+(n.hidden_older===1?' older question was':' older questions were')+' probably answered.'));
   if(n.note)box.appendChild(el('div','mute',n.note));
+  renderTally();renderStrip();
 }
 function answer(it,key,word,btns){
   btns.forEach(function(x){x.disabled=true;});
@@ -493,7 +792,6 @@ $('b-plan').addEventListener('click',function(){
 
 /* ---- Progress ---- */
 var lastProg='';
-var ICON={merge:'🔀',done:'✅',blocker:'⛔'};
 function getProgress(){
   return api('/api/progress?n=60').then(function(r){
     if(!r.ok)throw new Error('bad');
@@ -503,17 +801,41 @@ function getProgress(){
     var list=$('plist'),items=r.j.items||[];
     list.replaceChildren();
     if(!items.length){list.appendChild(el('div','mute','Nothing to show yet. Merges, finished items, blockers and test results will appear here.'));return;}
+    var lanes=[
+      {cls:'lane-red',name:'Red',note:'Blockers and failed tests.',items:[]},
+      {cls:'lane-run',name:'Running',note:'Tests still running.',items:[]},
+      {cls:'lane-done',name:'Finished',note:'Merges, finished items and passed tests.',items:[]}
+    ];
     items.forEach(function(it){
-      var d=el('div','prow');
-      d.appendChild(el('span','t',it.time||''));
-      var ic=el('span','ic');
-      if(it.kind==='test'){ic.appendChild(el('span','dot'+(it.ok===true?' t1':(it.ok===false?' t0':''))));}
-      else ic.textContent=ICON[it.kind]||'•';
-      d.appendChild(ic);
-      var tx=el('span','tx');tx.appendChild(el('b','',it.name||''));tx.appendChild(document.createTextNode(it.text||''));
-      d.appendChild(tx);
-      d.addEventListener('click',function(){d.classList.toggle('open');});
-      list.appendChild(d);
+      var li=2;
+      if(it.kind==='blocker')li=0;
+      else if(it.kind==='test')li=it.ok===false?0:(it.ok===true?2:1);
+      lanes[li].items.push(it);
+    });
+    lanes.forEach(function(lane){
+      if(!lane.items.length)return;
+      var sec=el('section','lane '+lane.cls);
+      var hd=el('h3','lane-head');
+      hd.appendChild(el('span','lane-name',lane.name));
+      hd.appendChild(el('span','lane-count',String(lane.items.length)));
+      hd.appendChild(el('span','lane-note',lane.note));
+      sec.appendChild(hd);
+      lane.items.forEach(function(it){
+        var d=el('div','prow');
+        d.appendChild(el('span','t',it.time||''));
+        var ic=el('span','ic');
+        if(it.kind==='test')ic.appendChild(el('span','stamp '+(it.ok===true?'st-merged':(it.ok===false?'st-red':'st-run')),it.ok===true?'Passed':(it.ok===false?'Failed':'Running')));
+        else if(it.kind==='merge')ic.appendChild(el('span','stamp st-merged','Merged'));
+        else if(it.kind==='done')ic.appendChild(el('span','stamp st-run','Done'));
+        else if(it.kind==='blocker')ic.appendChild(el('span','stamp st-red','Red'));
+        else ic.textContent='•';
+        d.appendChild(ic);
+        var tx=el('span','tx');tx.appendChild(el('b','',it.name||''));tx.appendChild(document.createTextNode(it.text||''));
+        d.appendChild(tx);
+        d.addEventListener('click',function(){d.classList.toggle('open');});
+        sec.appendChild(d);
+      });
+      list.appendChild(sec);
     });
   }).catch(function(e){
     if(e.message==='auth')return;
