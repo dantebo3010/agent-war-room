@@ -8,6 +8,9 @@
 # docs/ doc/ test/ status/ triage/ light, anything else build). The kind picks the NVIDIA model
 # order (FALLBACK_NVIDIA_MODELS_REVIEW / _LIGHT, if set) and, for every kind except light, skips
 # the tiers in FALLBACK_HEAVY_SKIP_TIERS so a complex job never drops to a flash-only tier.
+# Starts are capped too: at most FALLBACK_MAX_LIVE jobs run at once and starts are at least
+# FALLBACK_MIN_GAP seconds apart, checked under a lock before any worktree is made, so a loop
+# that calls this every minute cannot fan out duplicate jobs.
 set -uo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
@@ -122,6 +125,90 @@ changed_since() {
   return 1
 }
 last_error() { tail -c 800 "$1" 2>/dev/null | grep -Eqi '429|503|quota|rate limit'; }
+
+# --- lane cap: at most MAX_LIVE jobs at once, and MIN_GAP seconds between starts ------------
+# Every caller (lead loop, job queue, a hand start) goes through this script, so the cap lives
+# here, under one lock, BEFORE any worktree is made: two callers that both passed a check
+# outside this script can never both start a job.
+# A running job counts only from its record's pid, and only while that pid is alive AND its
+# command line still shows this script on that branch - never from a record's status text - so
+# a stale record or a reused pid cannot fill the lane. Unverified records are pruned once they
+# are RECORD_KEEP seconds old. FALLBACK_MAX_LIVE=0 turns the cap off.
+MAX_LIVE="${FALLBACK_MAX_LIVE:-2}"
+MIN_GAP="${FALLBACK_MIN_GAP:-60}"
+RECORD_KEEP="${FALLBACK_RECORD_KEEP_SECS:-86400}"
+case "$MAX_LIVE" in ''|*[!0-9]*) MAX_LIVE=2 ;; esac
+case "$MIN_GAP" in ''|*[!0-9]*) MIN_GAP=60 ;; esac
+case "$RECORD_KEEP" in ''|*[!0-9]*) RECORD_KEEP=86400 ;; esac
+LANE="${STATE_DIR:-$AWR_HOME/.watchdog-state}/fallback-lane"
+LOCK="$LANE/.lock"; LAST_START="$LANE/last-start"; RECORD="$LANE/$$.record"
+mkdir -p "$LANE"
+
+mtime_of() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
+
+pid_is_ours() { # $1 pid, $2 branch: alive and still this script on that branch, never a reused pid
+  local p="${1:-}" b="${2:-}" cmd="" i
+  case "$p" in ''|*[!0-9]*) return 1 ;; esac
+  kill -0 "$p" 2>/dev/null || return 1
+  for i in 1 2 3; do   # ps can fail under load: retry before calling a live job dead
+    cmd=$(ps -p "$p" -o command= 2>/dev/null) && [ -n "$cmd" ] && break
+    sleep 1
+  done
+  case "$cmd" in *model-fallback-job*) ;; *) return 1 ;; esac
+  [ -z "$b" ] && return 0
+  case " $cmd " in *" $b "*) return 0 ;; esac
+  return 1
+}
+
+live_jobs() { # count verified live jobs; prune unverified records once they are old
+  local live=0 f p b
+  for f in "$LANE"/*.record; do
+    [ -e "$f" ] || continue
+    p=""; b=""
+    read -r p b < "$f" 2>/dev/null || true
+    if pid_is_ours "$p" "$b"; then
+      live=$((live + 1))
+    elif [ "$RECORD_KEEP" = 0 ] || [ $(( $(date +%s) - $(mtime_of "$f") )) -ge "$RECORD_KEEP" ]; then
+      rm -f "$f"
+    fi
+  done
+  echo "$live"
+}
+
+take_lock() { # mkdir is atomic everywhere; a lock older than 120 s is from a killed run
+  local tries=0
+  while ! mkdir "$LOCK" 2>/dev/null; do
+    if [ -d "$LOCK" ] && [ $(( $(date +%s) - $(mtime_of "$LOCK") )) -ge 120 ]; then
+      rm -rf "$LOCK"   # its owner is gone; rmdir would fail if anything was left inside
+    fi
+    tries=$((tries + 1))
+    [ "$tries" -ge 120 ] && return 1
+    sleep 1
+  done
+  printf '%s\n' $$ > "$LOCK/pid"
+}
+release_lock() { rm -rf "$LOCK"; }
+
+take_lock || { echo "model-fallback-job.sh: the lane lock stayed busy, not starting $BRANCH" >&2; exit 0; }
+live=$(live_jobs)
+if [ "$MAX_LIVE" -gt 0 ] && [ "$live" -ge "$MAX_LIVE" ]; then
+  release_lock
+  echo "model-fallback-job.sh: $live job(s) already running (cap $MAX_LIVE), not starting $BRANCH" >&2
+  exit 0
+fi
+now_s=$(date +%s)
+last_s=$(cat "$LAST_START" 2>/dev/null || true)
+case "$last_s" in ''|*[!0-9]*) last_s=0 ;; esac
+[ "$last_s" -gt "$now_s" ] && last_s=0   # the clock moved back: do not block for the skew
+if [ "$MIN_GAP" -gt 0 ] && [ $((now_s - last_s)) -lt "$MIN_GAP" ]; then
+  release_lock
+  echo "model-fallback-job.sh: last job started $((now_s - last_s))s ago (minimum gap ${MIN_GAP}s), not starting $BRANCH" >&2
+  exit 0
+fi
+printf '%s %s\n' "$$" "$BRANCH" > "$RECORD"
+printf '%s\n' "$now_s" > "$LAST_START"
+release_lock
+trap 'rm -f "$RECORD"' EXIT
 
 # --- worktree ---------------------------------------------------------------
 safe="$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')"
