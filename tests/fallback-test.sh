@@ -77,20 +77,24 @@ LANE="$STATE_DIR/fallback-lane"
 export FALLBACK_TIERS="gemini-lite"
 lane() { FALLBACK_MIN_GAP="$1" FALLBACK_MAX_LIVE="$2" "$AWR/model-fallback-job.sh" "$3" "$T/prompt.md" HEAD 2>&1; }
 
-out=$(lane 0 1 test/lane-free)
-ok "a free lane starts a job" '[[ "$out" == *gemini-lite* ]]'
+out=$(lane 0 1 test/lane-free); rc=$?
+ok "a free lane starts a job" '[[ $rc = 0 && "$out" == *gemini-lite* ]]'
 ok "a finished job removes its record" '[[ -z "$(ls "$LANE"/*.record 2>/dev/null)" ]]'
 ok "the start time is kept for the gap" '[[ -s "$LANE/last-start" ]]'
 
-out=$(lane 60 1 test/lane-gap)
-ok "the minimum gap blocks a start right after another" '[[ "$out" == *"minimum gap"* && ! -d "$T/wt/test-lane-gap" ]]'
+out=$(lane 60 1 test/lane-gap); rc=$?
+ok "the minimum gap blocks a start right after another" '[[ $rc = 75 && "$out" == *"minimum gap"* && ! -d "$T/wt/test-lane-gap" ]]'
 echo 0 > "$LANE/last-start"
-out=$(lane 0 1 test/lane-old-gap)
-ok "an old start time no longer blocks" '[[ "$out" == *gemini-lite* ]]'
+out=$(lane 0 1 test/lane-old-gap); rc=$?
+ok "an old start time no longer blocks" '[[ $rc = 0 && "$out" == *gemini-lite* ]]'
 
 mkdir -p "$LANE/.lock"; touch -t 200001010000 "$LANE/.lock"
-out=$(lane 0 1 test/lane-stale-lock)
-ok "a stale lock from a killed run is cleared" '[[ "$out" == *gemini-lite* && ! -d "$LANE/.lock" ]]'
+out=$(lane 0 1 test/lane-stale-lock); rc=$?
+ok "a stale lock from a killed run is cleared" '[[ $rc = 0 && "$out" == *gemini-lite* && ! -d "$LANE/.lock" ]]'
+
+mkdir -p "$LANE/.lock"; printf '999999 test/lock\n' > "$LANE/.lock/pid"
+out=$(lane 0 1 test/lane-dead-lock); rc=$?
+ok "a lock whose recorded pid is dead is taken over" '[[ $rc = 0 && "$out" == *gemini-lite* && ! -d "$LANE/.lock" ]]'
 
 # Two starts at the same moment: the lock lets only one of them through the cap.
 cat > "$T/bin/gemini" <<'X'
@@ -121,16 +125,16 @@ chmod +x "$T/bin/model-fallback-job.sh"
 "$T/bin/model-fallback-job.sh" test/live >/dev/null 2>&1 & livepid=$!
 sleep 1
 printf '%s %s\n' "$livepid" "test/live" > "$LANE/$livepid.record"
-out=$(lane 0 1 test/lane-blocked)
-ok "a live recorded job fills the cap" '[[ "$out" == *"cap 1"* && ! -d "$T/wt/test-lane-blocked" ]]'
+out=$(lane 0 1 test/lane-blocked); rc=$?
+ok "a live recorded job fills the cap" '[[ $rc = 75 && "$out" == *"cap 1"* && ! -d "$T/wt/test-lane-blocked" ]]'
 
-out=$(FALLBACK_MIN_GAP=0 FALLBACK_MAX_LIVE=0 "$AWR/model-fallback-job.sh" test/lane-off "$T/prompt.md" HEAD 2>&1)
-ok "FALLBACK_MAX_LIVE=0 turns the cap off" '[[ "$out" == *gemini-lite* ]]'
+out=$(FALLBACK_MIN_GAP=0 FALLBACK_MAX_LIVE=0 "$AWR/model-fallback-job.sh" test/lane-off "$T/prompt.md" HEAD 2>&1); rc=$?
+ok "FALLBACK_MAX_LIVE=0 turns the cap off" '[[ $rc = 0 && "$out" == *gemini-lite* ]]'
 
 pkill -P "$livepid" 2>/dev/null; kill "$livepid" "$otherpid" 2>/dev/null; wait "$livepid" "$otherpid" 2>/dev/null
 printf '%s %s\n' 999999 test/dead > "$LANE/999999.record"
-out=$(FALLBACK_MIN_GAP=0 FALLBACK_MAX_LIVE=2 FALLBACK_RECORD_KEEP_SECS=0 "$AWR/model-fallback-job.sh" test/lane-prune "$T/prompt.md" HEAD 2>&1)
-ok "an old record with a dead pid is pruned" '[[ ! -e "$LANE/999999.record" && "$out" == *gemini-lite* ]]'
+out=$(FALLBACK_MIN_GAP=0 FALLBACK_MAX_LIVE=2 FALLBACK_RECORD_KEEP_SECS=0 "$AWR/model-fallback-job.sh" test/lane-prune "$T/prompt.md" HEAD 2>&1); rc=$?
+ok "an old record with a dead pid is pruned" '[[ $rc = 0 && ! -e "$LANE/999999.record" && "$out" == *gemini-lite* ]]'
 
 echo
 echo "fallback-test: $pass passed, $fail failed"

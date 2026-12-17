@@ -11,6 +11,7 @@
 # Starts are capped too: at most FALLBACK_MAX_LIVE jobs run at once and starts are at least
 # FALLBACK_MIN_GAP seconds apart, checked under a lock before any worktree is made, so a loop
 # that calls this every minute cannot fan out duplicate jobs.
+# Exit: 0 a job ran; 75 skipped on purpose (lane full, minimum gap, lock busy); 1 an error.
 set -uo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
@@ -210,12 +211,12 @@ release_lock() { # only ever release the lock this process holds
   [ -f "$LOCK/pid" ] && [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$$ $BRANCH" ] && rm -rf "$LOCK"
 }
 
-take_lock || { echo "model-fallback-job.sh: the lane lock stayed busy, not starting $BRANCH" >&2; exit 0; }
+take_lock || { echo "model-fallback-job.sh: the lane lock stayed busy, not starting $BRANCH" >&2; exit 75; }
 live=$(live_jobs)
 if [ "$MAX_LIVE" -gt 0 ] && [ "$live" -ge "$MAX_LIVE" ]; then
   release_lock
   echo "model-fallback-job.sh: $live job(s) already running (cap $MAX_LIVE), not starting $BRANCH" >&2
-  exit 0
+  exit 75
 fi
 now_s=$(date +%s)
 last_s=$(cat "$LAST_START" 2>/dev/null || true)
@@ -224,7 +225,7 @@ case "$last_s" in ''|*[!0-9]*) last_s=0 ;; esac
 if [ "$MIN_GAP" -gt 0 ] && [ $((now_s - last_s)) -lt "$MIN_GAP" ]; then
   release_lock
   echo "model-fallback-job.sh: last job started $((now_s - last_s))s ago (minimum gap ${MIN_GAP}s), not starting $BRANCH" >&2
-  exit 0
+  exit 75
 fi
 printf '%s %s\n' "$$" "$BRANCH" > "$RECORD"
 printf '%s\n' "$now_s" > "$LAST_START"
