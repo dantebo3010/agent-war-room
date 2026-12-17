@@ -55,7 +55,9 @@ Plain English, newest ideas first:
    block, the disk check and the pause flags still apply).
 3. **The lead loop has settings.** `claude-lead.sh` starts at most `LEAD_MAX_DAY` jobs a day (default 100), waits `LEAD_MIN_GAP`
    seconds between starts (default 60), and pauses for `LEAD_PAUSE_SECS` (default 1 hour) after the builder says it hit a usage
-   limit. Pause by hand: create a file called `LEAD_OFF`.
+   limit. Pause by hand: create a file called `LEAD_OFF`. The fallback runner has a lane cap too: `FALLBACK_MAX_LIVE` jobs at
+   once (default 2) and `FALLBACK_MIN_GAP` seconds between starts (default 60), counted under a lock before a worktree is made,
+   so a loop that calls it every minute cannot fan out duplicate jobs.
 4. **A web page for your phone** (`webui/`): read what the agents are doing, see questions waiting for you, answer from your phone.
    It sits behind a password from a local file you create and a free Cloudflare tunnel that restarts itself when it dies. See
    `webui/README.md`. Nothing secret is in this repo: the password, the bookmark secret and the Gemini key are local files you make.

@@ -38,6 +38,11 @@ FALLBACK_WT_ROOT="${FALLBACK_WT_ROOT:-$HOME/.awr/worktrees}"
 FALLBACK_ATTEMPT_SECS="${FALLBACK_ATTEMPT_SECS:-2700}"
 FALLBACK_ERROR_SECS="${FALLBACK_ERROR_SECS:-300}"
 FALLBACK_SILENT_SECS="${FALLBACK_SILENT_SECS:-600}"
+# Lane cap in model-fallback-job.sh: at most FALLBACK_MAX_LIVE jobs at once, and starts at least
+# FALLBACK_MIN_GAP seconds apart, checked under a lock before a worktree is made. 0 turns a limit off.
+FALLBACK_MAX_LIVE="${FALLBACK_MAX_LIVE:-2}"
+FALLBACK_MIN_GAP="${FALLBACK_MIN_GAP:-60}"
+FALLBACK_RECORD_KEEP_SECS="${FALLBACK_RECORD_KEEP_SECS:-86400}"   # prune records of ended jobs after this long
 FALLBACK_OC_FREE_MODELS="opencode/deepseek-v4.1-flash-free opencode/glm-5.3-flash-free"
 # Job kinds (model-fallback-job.sh 4th argument, or auto from the branch name): lead, build, review, light.
 # Optional per-kind NVIDIA order (empty = use FALLBACK_NVIDIA_MODELS). Tiers listed in FALLBACK_HEAVY_SKIP_TIERS
