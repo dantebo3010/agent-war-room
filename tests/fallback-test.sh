@@ -5,7 +5,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; AWR="$(dirname "$HERE")"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export AWR_KEYS_DIR="$T/keys" AWR_HOME="$T/home" AWR_REPO="$T/repo" FALLBACK_WT_ROOT="$T/wt"
 export AWR_CONFIG_FILE="$T/config.sh"
-mkdir -p "$AWR_KEYS_DIR" "$AWR_HOME" "$T/bin"; chmod 700 "$AWR_KEYS_DIR"
+export STATE_DIR="$T/state"   # the lane's state folder, as the other war-room scripts use it
+mkdir -p "$AWR_KEYS_DIR" "$AWR_HOME" "$T/bin" "$STATE_DIR"; chmod 700 "$AWR_KEYS_DIR"
 export PATH="$T/bin:$PATH" GEMINI_CMD=gemini OPENCODE_CMD=opencode
 export FALLBACK_MIN_GAP=0   # no lane gap between the cases below; the lane tests set their own
 pass=0; fail=0
@@ -72,7 +73,7 @@ ok "a review job uses the review model order" '[[ "$(cat "$AWR_HOME/trace")" == 
 # --- lane cap: at most FALLBACK_MAX_LIVE jobs at once and FALLBACK_MIN_GAP between starts ----
 # A running job is a real live process whose command line still shows this script and its branch;
 # its record is the same "<pid> <branch>" line a real job writes.
-LANE="$AWR_HOME/.watchdog-state/fallback-lane"
+LANE="$STATE_DIR/fallback-lane"
 export FALLBACK_TIERS="gemini-lite"
 lane() { FALLBACK_MIN_GAP="$1" FALLBACK_MAX_LIVE="$2" "$AWR/model-fallback-job.sh" "$3" "$T/prompt.md" HEAD 2>&1; }
 

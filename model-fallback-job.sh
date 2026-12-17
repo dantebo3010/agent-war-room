@@ -140,7 +140,7 @@ RECORD_KEEP="${FALLBACK_RECORD_KEEP_SECS:-86400}"
 case "$MAX_LIVE" in ''|*[!0-9]*) MAX_LIVE=2 ;; esac
 case "$MIN_GAP" in ''|*[!0-9]*) MIN_GAP=60 ;; esac
 case "$RECORD_KEEP" in ''|*[!0-9]*) RECORD_KEEP=86400 ;; esac
-LANE="${STATE_DIR:-$AWR_HOME/.watchdog-state}/fallback-lane"
+LANE="${STATE_DIR:-$AWR_DIR/.watchdog-state}/fallback-lane"
 LOCK="$LANE/.lock"; LAST_START="$LANE/last-start"; RECORD="$LANE/$$.record"
 mkdir -p "$LANE"
 
@@ -175,19 +175,40 @@ live_jobs() { # count verified live jobs; prune unverified records once they are
   echo "$live"
 }
 
-take_lock() { # mkdir is atomic everywhere; a lock older than 120 s is from a killed run
+lock_is_stale() { # true when the holder is gone: dead pid, a reused pid, or no pid written and an old lock
+  local p="" b="" age
+  [ -d "$LOCK" ] || return 1
+  [ -f "$LOCK/pid" ] && read -r p b < "$LOCK/pid" 2>/dev/null
+  if [ -n "$p" ]; then
+    ! pid_is_ours "$p" "$b"
+  else
+    age=$(( $(date +%s) - $(mtime_of "$LOCK") ))
+    [ "$age" -ge 120 ]
+  fi
+}
+
+take_lock() { # mkdir is atomic everywhere; a lock whose holder died is taken over safely
   local tries=0
   while ! mkdir "$LOCK" 2>/dev/null; do
-    if [ -d "$LOCK" ] && [ $(( $(date +%s) - $(mtime_of "$LOCK") )) -ge 120 ]; then
-      rm -rf "$LOCK"   # its owner is gone; rmdir would fail if anything was left inside
+    # Takeover goes through a sibling claim: one waiter at a time may remove the lock, and it
+    # checks again after claiming, so it never deletes a lock another waiter just created.
+    if lock_is_stale; then
+      if [ -d "$LOCK.claim" ] && [ $(( $(date +%s) - $(mtime_of "$LOCK.claim") )) -ge 120 ]; then rm -rf "$LOCK.claim"; fi
+      if mkdir "$LOCK.claim" 2>/dev/null; then
+        if lock_is_stale; then rm -rf "$LOCK"; fi
+        rm -rf "$LOCK.claim"
+      fi
     fi
     tries=$((tries + 1))
     [ "$tries" -ge 120 ] && return 1
     sleep 1
   done
-  printf '%s\n' $$ > "$LOCK/pid"
+  printf '%s %s\n' $$ "$BRANCH" > "$LOCK/pid"
 }
-release_lock() { rm -rf "$LOCK"; }
+
+release_lock() { # only ever release the lock this process holds
+  [ -f "$LOCK/pid" ] && [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$$ $BRANCH" ] && rm -rf "$LOCK"
+}
 
 take_lock || { echo "model-fallback-job.sh: the lane lock stayed busy, not starting $BRANCH" >&2; exit 0; }
 live=$(live_jobs)
