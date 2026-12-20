@@ -64,8 +64,7 @@ Plain English, newest ideas first:
 5. **Quick-reply model.** The default is a cheap Gemini call (`gemini-ask.sh`, key in a local file). Point `ASK_CMD` at any script that
    reads a prompt on stdin and prints an answer to use another model.
 
-Run all the tests: `tests/quick-reply-test.sh`, `tests/unstick-test.sh`, `tests/setup-test.sh`,
-`tests/fallback-test.sh`, `tests/hive-test.sh`, `tests/post-test.sh`, `python3 hive/test_squad.py`, `python3 learner/test_observe.py`, `python3 tests/test_warroom_console.py`, `cd webui && /usr/bin/python3 -m unittest -v`, `zsh webui/test_tunnel.sh`.
+Run all the tests with one command: `tests/run-all.sh`. That runs every suite in order -- the `tests/*-test.sh` scripts, `warroom/test-sprites.py`, `hive/test_squad.py`, `learner/test_observe.py`, `tests/test_warroom_console.py`, the `webui` unit tests and `webui/test_tunnel.sh` -- prints one PASS/FAIL line per suite, and exits non-zero if any suite failed. CI runs the same script on macOS for every push and pull request, plus a secret scan that fails if `config.sh` is tracked or a tracked file looks like it contains a real key.
 
 ## The cost-saving rules
 

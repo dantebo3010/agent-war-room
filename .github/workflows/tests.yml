@@ -1,0 +1,48 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Run all tests (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Secret scan
+        run: |
+          # Fail if config.sh (real names and keys, gitignored) was committed.
+          if git ls-files --error-unmatch config.sh >/dev/null 2>&1; then
+            echo "::error file=config.sh::config.sh is tracked; it must stay gitignored (commit config.example.sh instead)."
+            exit 1
+          fi
+
+          # Fail if a tracked text file looks like it contains a real key.
+          # Only file names are printed, never the matched line, so a leaked
+          # key is not copied into the CI log.
+          pattern='sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{35}|-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----'
+          rc=0
+          matches=$(git grep -I -l -E "$pattern" -- .) || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::Possible secret found in tracked file(s):"
+            echo "$matches"
+            exit 1
+          elif [ "$rc" -ne 1 ]; then
+            echo "::error::Secret scan failed to run (git grep exit $rc)."
+            exit "$rc"
+          fi
+          echo "Secret scan clean."
+
+      - name: Run all tests
+        run: zsh tests/run-all.sh
